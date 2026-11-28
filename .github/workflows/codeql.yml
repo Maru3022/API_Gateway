@@ -2,7 +2,7 @@ name: CodeQL
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, tech/security-sast]
   push:
     branches: [main]
   schedule:
