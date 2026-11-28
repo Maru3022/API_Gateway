@@ -95,9 +95,9 @@ class OtelPropagationIntegrationTest {
         assertTrue(propagatedTraceparent.startsWith("00-" + TRACE_ID + "-"));
         assertNotEquals(INBOUND_SPAN_ID, propagatedTraceparent.split("-")[2]);
 
-        String zipkinEndpoint = System.getProperty("fitflow.otel.zipkin.endpoint");
-        if (zipkinEndpoint != null) {
-            awaitZipkinTrace(zipkinEndpoint);
+        String jaegerEndpoint = System.getProperty("fitflow.otel.jaeger.endpoint");
+        if (jaegerEndpoint != null) {
+            awaitJaegerTrace(jaegerEndpoint);
         } else {
             long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
             byte[] traceIdBytes = HexFormat.of().parseHex(TRACE_ID);
@@ -112,8 +112,8 @@ class OtelPropagationIntegrationTest {
         }
     }
 
-    private static void awaitZipkinTrace(String zipkinEndpoint) throws Exception {
-        URI traceUri = URI.create(zipkinEndpoint + "/api/v2/trace/" + TRACE_ID);
+    private static void awaitJaegerTrace(String jaegerEndpoint) throws Exception {
+        URI traceUri = URI.create(jaegerEndpoint + "/api/v3/traces/" + TRACE_ID);
         HttpClient client = HttpClient.newHttpClient();
         long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         while (System.nanoTime() < deadline) {
@@ -125,7 +125,7 @@ class OtelPropagationIntegrationTest {
             }
             Thread.sleep(100);
         }
-        fail("The request trace was not exported through the Collector to Zipkin");
+        fail("The request trace was not exported through the Collector to Jaeger");
     }
 
     private static HttpServer startServer(com.sun.net.httpserver.HttpHandler handler) {
