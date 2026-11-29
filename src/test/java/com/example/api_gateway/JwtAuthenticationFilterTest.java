@@ -7,6 +7,7 @@ import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -40,6 +41,32 @@ class JwtAuthenticationFilterTest {
         new JwtAuthenticationFilter(mock(JwtUtil.class)).filter(exchange, chain).block();
         assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
         verifyNoInteractions(chain);
+    }
+
+    @Test
+    void authenticatedIdentityReplacesClientSuppliedRateLimitKey() {
+        var jwt = mock(JwtUtil.class);
+        when(jwt.validateToken("signed-token")).thenReturn(Mono.just(true));
+        when(jwt.extractUsername("signed-token")).thenReturn(Mono.just("trusted-user-id"));
+        when(jwt.extractRole("signed-token")).thenReturn(Mono.just("USER"));
+
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/users/me")
+                .header("Authorization", "Bearer signed-token")
+                .header("X-User-Id", "attacker-controlled-id")
+                .header("X-User-Role", "ADMIN"));
+        var forwarded = new AtomicReference<ServerWebExchange>();
+        GatewayFilterChain chain = request -> {
+            forwarded.set(request);
+            return Mono.empty();
+        };
+        var filter = new JwtAuthenticationFilter(jwt);
+        ReflectionTestUtils.setField(filter, "userIdHeader", "X-User-Id");
+        ReflectionTestUtils.setField(filter, "gatewaySecret", "test-gateway-secret");
+
+        filter.filter(exchange, chain).block();
+
+        assertEquals("trusted-user-id", forwarded.get().getRequest().getHeaders().getFirst("X-User-Id"));
+        assertEquals("USER", forwarded.get().getRequest().getHeaders().getFirst("X-User-Role"));
     }
 
     @Test
