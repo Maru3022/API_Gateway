@@ -125,6 +125,7 @@ gateway:
     burst-capacity: ${RATE_LIMITER_BURST_CAPACITY:20}
   jwt:
     user-id-header: ${JWT_USER_ID_HEADER:X-User-Id}
+  timeout: ${GATEWAY_TIMEOUT_MS:5000}
 
   fallback:
     error-message: ${FALLBACK_ERROR_MESSAGE:Service temporarily unavailable}
@@ -191,4 +192,4 @@ eureka:
 
 logging:
   pattern:
-    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-},%X{correlationId:-}]"

@@ -15,10 +15,15 @@ import reactor.core.publisher.Mono;
 @Component
 public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
+    public static final String VERIFIED_USER_ATTRIBUTE = JwtAuthenticationFilter.class.getName() + ".user";
+
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String BEARER_PREFIX = "Bearer ";
     private static final String USER_ROLE_HEADER = "X-User-Role";
     private static final String INTERNAL_GATEWAY_SECRET_HEADER = "X-Internal-Gateway-Secret";
+    // Headers that clients can forge to spoof upstream identity
+    private static final String X_FORWARDED_FOR = "X-Forwarded-For";
+    private static final String X_REAL_IP = "X-Real-IP";
 
     @Value("${gateway.jwt.user-id-header}")
     private String userIdHeader;
@@ -34,6 +39,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        exchange.getAttributes().remove(VERIFIED_USER_ATTRIBUTE);
         String path = exchange.getRequest().getURI().getPath();
         if (HttpMethod.OPTIONS.equals(exchange.getRequest().getMethod())
                 || path.startsWith("/api/v1/auth/")
@@ -64,11 +70,14 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                                     return exchange.getResponse().setComplete().then(Mono.<reactor.util.function.Tuple2<String, String>>empty());
                                 }))
                                 .flatMap(identity -> {
+                                    exchange.getAttributes().put(VERIFIED_USER_ATTRIBUTE, identity.getT1());
                                     ServerHttpRequest mutatedRequest = exchange.getRequest().mutate()
                                             .headers(headers -> {
                                                 headers.remove(userIdHeader);
                                                 headers.remove(USER_ROLE_HEADER);
                                                 headers.remove(INTERNAL_GATEWAY_SECRET_HEADER);
+                                                headers.remove(X_FORWARDED_FOR);
+                                                headers.remove(X_REAL_IP);
                                                 headers.set(userIdHeader, identity.getT1());
                                                 headers.set(USER_ROLE_HEADER, identity.getT2());
                                                 headers.set(INTERNAL_GATEWAY_SECRET_HEADER, gatewaySecret);
@@ -89,6 +98,8 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                     headers.remove(userIdHeader);
                     headers.remove(USER_ROLE_HEADER);
                     headers.remove(INTERNAL_GATEWAY_SECRET_HEADER);
+                    headers.remove(X_FORWARDED_FOR);
+                    headers.remove(X_REAL_IP);
                     headers.set(INTERNAL_GATEWAY_SECRET_HEADER, gatewaySecret);
                 })
                 .build();
