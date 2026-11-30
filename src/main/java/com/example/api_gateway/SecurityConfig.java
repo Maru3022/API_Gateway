@@ -20,13 +20,17 @@ public class SecurityConfig {
     private String[] allowedOrigins = {"http://localhost:3000", "http://localhost:5000", "http://localhost:5173", "http://localhost:8080"};
 
     @Bean
-    public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
+    public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {   
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))    
                 .authorizeExchange(exchanges -> exchanges
-                        .pathMatchers("/actuator/**").permitAll()
-                        .anyExchange().permitAll()
+                        .pathMatchers("/actuator/health/liveness", "/actuator/health/readiness", "/actuator/prometheus").permitAll()
+                        .pathMatchers("/actuator/**").authenticated()
+                        .pathMatchers("/api/v1/auth/**").permitAll()
+                        .pathMatchers("/api/v1/users/*/avatar").permitAll()
+                        .pathMatchers("/api/v1/media/**").permitAll()
+                        .anyExchange().authenticated()
                 )
                 .build();
     }
@@ -36,7 +40,21 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(Arrays.asList(allowedOrigins));
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(Arrays.asList("*"));
+        // RFC 6454: when allowCredentials is true, allowedHeaders cannot be "*" — browsers require explicit list
+        configuration.setAllowedHeaders(Arrays.asList(
+                "Authorization",
+                "Content-Type",
+                "X-Correlation-Id",
+                "X-Request-ID",
+                "Accept",
+                "Origin",
+                "Accept-Language"
+        ));
+        configuration.setExposedHeaders(Arrays.asList(
+                "X-Correlation-Id",
+                "Authorization"
+        ));
+        configuration.setMaxAge(3600L);
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
