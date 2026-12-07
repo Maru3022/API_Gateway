@@ -3,7 +3,6 @@ package com.example.api_gateway;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -37,7 +36,6 @@ import static org.junit.jupiter.api.Assertions.fail;
                 "management.tracing.sampling.probability=1",
                 "management.tracing.opentelemetry.export.schedule-delay=100ms"
         })
-@AutoConfigureObservability
 class OtelPropagationIntegrationTest {
 
     private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
