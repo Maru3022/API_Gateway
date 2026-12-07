@@ -4,13 +4,13 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.cloud.client.DefaultServiceInstance;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.loadbalancer.annotation.LoadBalancerClient;
 import org.springframework.cloud.loadbalancer.core.ServiceInstanceListSupplier;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import reactor.core.publisher.Flux;
@@ -44,7 +44,9 @@ import static org.junit.jupiter.api.Assertions.fail;
                 "management.tracing.sampling.probability=1",
                 "management.tracing.opentelemetry.export.schedule-delay=100ms"
         })
-@LoadBalancerClient(name = "training-service", configuration = TrainingServiceLoadBalancerConfiguration.class)
+@LoadBalancerClient(
+        name = "training-service",
+        configuration = OtelPropagationIntegrationTest.TrainingServiceLoadBalancerConfiguration.class)
 class OtelPropagationIntegrationTest {
 
     private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
@@ -185,7 +187,7 @@ class OtelPropagationIntegrationTest {
         return false;
     }
 
-    @Configuration(proxyBeanMethods = false)
+    @TestConfiguration(proxyBeanMethods = false)
     static class TrainingServiceLoadBalancerConfiguration {
 
         @Bean
