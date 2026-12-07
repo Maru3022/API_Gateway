@@ -3,11 +3,17 @@ package com.example.api_gateway;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.cloud.client.DefaultServiceInstance;
+import org.springframework.cloud.client.ServiceInstance;
+import org.springframework.cloud.loadbalancer.annotation.LoadBalancerClient;
+import org.springframework.cloud.loadbalancer.core.ServiceInstanceListSupplier;
+import org.springframework.context.annotation.Bean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import reactor.core.publisher.Flux;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -17,6 +23,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,23 +39,44 @@ import static org.junit.jupiter.api.Assertions.fail;
         properties = {
                 "jwt.secret=test-only-key-with-at-least-32-bytes-long",
                 "internal.gateway.secret=test-only-internal-gateway-secret",
+                "eureka.client.enabled=true",
                 "eureka.client.fetch-registry=false",
-                "eureka.client.register-with-eureka=false",
+                "eureka.client.register-with-eureka=true",
+                "eureka.client.initial-instance-info-replication-interval-seconds=1",
+                "eureka.client.eureka-server-connect-timeout-seconds=1",
+                "eureka.client.eureka-server-read-timeout-seconds=1",
                 "management.tracing.sampling.probability=1",
                 "management.tracing.opentelemetry.export.schedule-delay=100ms"
         })
-@AutoConfigureObservability
+@LoadBalancerClient(
+        name = "training-service",
+        configuration = OtelPropagationIntegrationTest.TrainingServiceLoadBalancerConfiguration.class)
 class OtelPropagationIntegrationTest {
 
     private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
     private static final String INBOUND_SPAN_ID = "00f067aa0ba902b7";
     private static final AtomicReference<String> downstreamTraceparent = new AtomicReference<>();
     private static final AtomicReference<byte[]> exportedOtlpPayload = new AtomicReference<>();
-    private static final HttpServer downstream = startServer(exchange -> {
-        downstreamTraceparent.set(exchange.getRequestHeaders().getFirst("traceparent"));
-        byte[] response = "ok".getBytes();
-        exchange.sendResponseHeaders(200, response.length);
-        exchange.getResponseBody().write(response);
+    private static final AtomicBoolean downstreamAvailable = new AtomicBoolean(true);
+    private static final AtomicBoolean eurekaAvailable = new AtomicBoolean(false);
+    private static final AtomicBoolean trainingRegistered = new AtomicBoolean(true);
+    private static final AtomicInteger gatewayRegistrationAttempts = new AtomicInteger();
+    private static final AtomicInteger successfulGatewayRegistrations = new AtomicInteger();
+    private static final HttpServer downstream = startDownstream("instance-a");
+    private static final HttpServer secondDownstream = startDownstream("instance-b");
+    private static final HttpServer eureka = startServer(exchange -> {
+        if ("POST".equals(exchange.getRequestMethod())
+                && exchange.getRequestURI().getPath().matches("/eureka/apps/[^/]+")) {
+            gatewayRegistrationAttempts.incrementAndGet();
+            if (eurekaAvailable.get()) {
+                successfulGatewayRegistrations.incrementAndGet();
+                exchange.sendResponseHeaders(204, -1);
+            } else {
+                exchange.sendResponseHeaders(503, -1);
+            }
+        } else {
+            exchange.sendResponseHeaders(200, -1);
+        }
         exchange.close();
     });
     private static final HttpServer otlpReceiver = startServer(exchange -> {
@@ -60,9 +90,9 @@ class OtelPropagationIntegrationTest {
 
     @DynamicPropertySource
     static void configureEndpoints(DynamicPropertyRegistry registry) {
-        registry.add("TRAINING_SERVICE_URI",
-                () -> "http://127.0.0.1:" + downstream.getAddress().getPort());
-        registry.add("management.otlp.tracing.endpoint", () -> {
+        registry.add("eureka.client.service-url.defaultZone",
+                () -> "http://127.0.0.1:" + eureka.getAddress().getPort() + "/eureka/");
+        registry.add("management.opentelemetry.tracing.export.otlp.endpoint", () -> {
             String collectorEndpoint = System.getProperty("fitflow.otel.collector.endpoint");
             return collectorEndpoint != null
                     ? collectorEndpoint
@@ -70,10 +100,64 @@ class OtelPropagationIntegrationTest {
         });
     }
 
+    @Test
+    void discoversTrainingBackendAndReturnsToHealthyAfterTemporaryFailure() throws Exception {
+        downstreamAvailable.set(false);
+        HttpResponse<String> unavailable = sendTrainingRequest();
+        assertEquals(503, unavailable.statusCode(), unavailable.body());
+
+        downstreamAvailable.set(true);
+        HttpResponse<String> first = sendTrainingRequest();
+        HttpResponse<String> second = sendTrainingRequest();
+        assertEquals(200, first.statusCode(), first.body());
+        assertEquals(200, second.statusCode(), second.body());
+        assertEquals(java.util.Set.of("instance-a", "instance-b"),
+                java.util.Set.of(first.body(), second.body()));
+    }
+
+    @Test
+    void returnsServiceUnavailableWhenNoTrainingInstanceIsRegistered() throws Exception {
+        trainingRegistered.set(false);
+        try {
+            HttpResponse<String> response = sendTrainingRequest();
+            assertEquals(503, response.statusCode(), response.body());
+        } finally {
+            trainingRegistered.set(true);
+        }
+    }
+
+    @Test
+    void registersGatewayAfterTemporaryEurekaOutage() throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (gatewayRegistrationAttempts.get() == 0 && System.nanoTime() < deadline) {
+            Thread.sleep(100);
+        }
+        assertTrue(gatewayRegistrationAttempts.get() > 0, "Gateway never attempted Eureka registration");
+
+        eurekaAvailable.set(true);
+        deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+        while (successfulGatewayRegistrations.get() == 0 && System.nanoTime() < deadline) {
+            Thread.sleep(100);
+        }
+        assertTrue(successfulGatewayRegistrations.get() > 0,
+                "Gateway did not register after Eureka recovered");
+    }
+
+    private HttpResponse<String> sendTrainingRequest() throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("http://127.0.0.1:" + gatewayPort + "/api/v1/auth/login"))
+                .timeout(Duration.ofSeconds(10))
+                .GET()
+                .build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
     @AfterAll
     static void stopServers() {
         downstream.stop(0);
+        secondDownstream.stop(0);
         otlpReceiver.stop(0);
+        eureka.stop(0);
     }
 
     @Test
@@ -89,7 +173,7 @@ class OtelPropagationIntegrationTest {
         HttpResponse<String> response = HttpClient.newHttpClient()
                 .send(request, HttpResponse.BodyHandlers.ofString());
 
-        assertEquals(200, response.statusCode());
+        assertEquals(200, response.statusCode(), response.body());
         String propagatedTraceparent = downstreamTraceparent.get();
         assertNotNull(propagatedTraceparent);
         assertTrue(propagatedTraceparent.startsWith("00-" + TRACE_ID + "-"));
@@ -150,5 +234,51 @@ class OtelPropagationIntegrationTest {
             }
         }
         return false;
+    }
+
+    private static HttpServer startDownstream(String responseBody) {
+        return startServer(exchange -> {
+            if (!downstreamAvailable.get()) {
+                exchange.sendResponseHeaders(503, -1);
+                exchange.close();
+                return;
+            }
+            downstreamTraceparent.set(exchange.getRequestHeaders().getFirst("traceparent"));
+            byte[] response = responseBody.getBytes();
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class TrainingServiceLoadBalancerConfiguration {
+
+        @Bean
+        ServiceInstanceListSupplier trainingServiceInstanceListSupplier() {
+            return new ServiceInstanceListSupplier() {
+                @Override
+                public String getServiceId() {
+                    return "training-service";
+                }
+
+                @Override
+                public Flux<List<ServiceInstance>> get() {
+                    return Flux.just(trainingRegistered.get() ? List.of(
+                            new DefaultServiceInstance(
+                                    "training-service-a",
+                                    "training-service",
+                                    "127.0.0.1",
+                                    downstream.getAddress().getPort(),
+                                    false),
+                            new DefaultServiceInstance(
+                                    "training-service-b",
+                                    "training-service",
+                                    "127.0.0.1",
+                                    secondDownstream.getAddress().getPort(),
+                                    false)) : List.of());
+                }
+            };
+        }
     }
 }
