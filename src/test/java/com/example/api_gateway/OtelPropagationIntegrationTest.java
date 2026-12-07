@@ -92,7 +92,7 @@ class OtelPropagationIntegrationTest {
     static void configureEndpoints(DynamicPropertyRegistry registry) {
         registry.add("eureka.client.service-url.defaultZone",
                 () -> "http://127.0.0.1:" + eureka.getAddress().getPort() + "/eureka/");
-        registry.add("management.otlp.tracing.endpoint", () -> {
+        registry.add("management.opentelemetry.tracing.export.otlp.endpoint", () -> {
             String collectorEndpoint = System.getProperty("fitflow.otel.collector.endpoint");
             return collectorEndpoint != null
                     ? collectorEndpoint
