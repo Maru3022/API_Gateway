@@ -17,6 +17,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.fail;
                 "internal.gateway.secret=test-only-internal-gateway-secret",
                 "eureka.client.fetch-registry=false",
                 "eureka.client.register-with-eureka=false",
+                "eureka.client.enabled=false",
                 "management.tracing.sampling.probability=1",
                 "management.tracing.opentelemetry.export.schedule-delay=100ms"
         })
@@ -42,7 +44,13 @@ class OtelPropagationIntegrationTest {
     private static final String INBOUND_SPAN_ID = "00f067aa0ba902b7";
     private static final AtomicReference<String> downstreamTraceparent = new AtomicReference<>();
     private static final AtomicReference<byte[]> exportedOtlpPayload = new AtomicReference<>();
+    private static final AtomicBoolean downstreamAvailable = new AtomicBoolean(true);
     private static final HttpServer downstream = startServer(exchange -> {
+        if (!downstreamAvailable.get()) {
+            exchange.sendResponseHeaders(503, -1);
+            exchange.close();
+            return;
+        }
         downstreamTraceparent.set(exchange.getRequestHeaders().getFirst("traceparent"));
         byte[] response = "ok".getBytes();
         exchange.sendResponseHeaders(200, response.length);
@@ -60,7 +68,7 @@ class OtelPropagationIntegrationTest {
 
     @DynamicPropertySource
     static void configureEndpoints(DynamicPropertyRegistry registry) {
-        registry.add("TRAINING_SERVICE_URI",
+        registry.add("spring.cloud.discovery.client.simple.instances.training-service[0].uri",
                 () -> "http://127.0.0.1:" + downstream.getAddress().getPort());
         registry.add("management.otlp.tracing.endpoint", () -> {
             String collectorEndpoint = System.getProperty("fitflow.otel.collector.endpoint");
@@ -68,6 +76,26 @@ class OtelPropagationIntegrationTest {
                     ? collectorEndpoint
                     : "http://127.0.0.1:" + otlpReceiver.getAddress().getPort() + "/v1/traces";
         });
+    }
+
+    @Test
+    void discoversTrainingBackendAndReturnsToHealthyAfterTemporaryFailure() throws Exception {
+        downstreamAvailable.set(false);
+        assertEquals(503, sendTrainingRequest().statusCode());
+
+        downstreamAvailable.set(true);
+        HttpResponse<String> recovered = sendTrainingRequest();
+        assertEquals(200, recovered.statusCode());
+        assertEquals("ok", recovered.body());
+    }
+
+    private HttpResponse<String> sendTrainingRequest() throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("http://127.0.0.1:" + gatewayPort + "/api/v1/auth/login"))
+                .timeout(Duration.ofSeconds(10))
+                .GET()
+                .build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     @AfterAll

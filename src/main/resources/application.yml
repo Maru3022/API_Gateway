@@ -3,7 +3,7 @@ server:
 
 spring:
   application:
-    name: API_Gateway
+    name: api-gateway
   data:
     redis:
       host: ${REDIS_HOST:localhost}
