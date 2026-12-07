@@ -88,11 +88,12 @@ class OtelPropagationIntegrationTest {
     @Test
     void discoversTrainingBackendAndReturnsToHealthyAfterTemporaryFailure() throws Exception {
         downstreamAvailable.set(false);
-        assertEquals(503, sendTrainingRequest().statusCode());
+        HttpResponse<String> unavailable = sendTrainingRequest();
+        assertEquals(503, unavailable.statusCode(), unavailable.body());
 
         downstreamAvailable.set(true);
         HttpResponse<String> recovered = sendTrainingRequest();
-        assertEquals(200, recovered.statusCode());
+        assertEquals(200, recovered.statusCode(), recovered.body());
         assertEquals("ok", recovered.body());
     }
 
@@ -124,7 +125,7 @@ class OtelPropagationIntegrationTest {
         HttpResponse<String> response = HttpClient.newHttpClient()
                 .send(request, HttpResponse.BodyHandlers.ofString());
 
-        assertEquals(200, response.statusCode());
+        assertEquals(200, response.statusCode(), response.body());
         String propagatedTraceparent = downstreamTraceparent.get();
         assertNotNull(propagatedTraceparent);
         assertTrue(propagatedTraceparent.startsWith("00-" + TRACE_ID + "-"));
