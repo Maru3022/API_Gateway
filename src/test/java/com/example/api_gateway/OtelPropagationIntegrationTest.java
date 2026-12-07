@@ -5,8 +5,15 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.cloud.client.DefaultServiceInstance;
+import org.springframework.cloud.client.ServiceInstance;
+import org.springframework.cloud.loadbalancer.annotation.LoadBalancerClient;
+import org.springframework.cloud.loadbalancer.core.ServiceInstanceListSupplier;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import reactor.core.publisher.Flux;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -16,6 +23,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -36,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.fail;
                 "management.tracing.sampling.probability=1",
                 "management.tracing.opentelemetry.export.schedule-delay=100ms"
         })
+@LoadBalancerClient(name = "training-service", configuration = TrainingServiceLoadBalancerConfiguration.class)
 class OtelPropagationIntegrationTest {
 
     private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
@@ -66,8 +75,6 @@ class OtelPropagationIntegrationTest {
 
     @DynamicPropertySource
     static void configureEndpoints(DynamicPropertyRegistry registry) {
-        registry.add("spring.cloud.discovery.client.simple.instances.training-service[0].uri",
-                () -> "http://127.0.0.1:" + downstream.getAddress().getPort());
         registry.add("management.otlp.tracing.endpoint", () -> {
             String collectorEndpoint = System.getProperty("fitflow.otel.collector.endpoint");
             return collectorEndpoint != null
@@ -176,5 +183,29 @@ class OtelPropagationIntegrationTest {
             }
         }
         return false;
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class TrainingServiceLoadBalancerConfiguration {
+
+        @Bean
+        ServiceInstanceListSupplier trainingServiceInstanceListSupplier() {
+            return new ServiceInstanceListSupplier() {
+                @Override
+                public String getServiceId() {
+                    return "training-service";
+                }
+
+                @Override
+                public Flux<List<ServiceInstance>> get() {
+                    return Flux.just(List.of(new DefaultServiceInstance(
+                            "training-service-test",
+                            "training-service",
+                            "127.0.0.1",
+                            downstream.getAddress().getPort(),
+                            false)));
+                }
+            };
+        }
     }
 }
