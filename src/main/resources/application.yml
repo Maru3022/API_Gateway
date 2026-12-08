@@ -11,7 +11,7 @@ spring:
   cloud:
     loadbalancer:
       cache:
-        ttl: 5s
+        enabled: false
     gateway:
       server:
         webflux:
@@ -196,6 +196,7 @@ eureka:
     register-with-eureka: true
     fetch-registry: true
     registry-fetch-interval-seconds: 5
+    disable-delta: true
     healthcheck:
       enabled: true
     service-url:
