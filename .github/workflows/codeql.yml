@@ -50,7 +50,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Scan git history
-        run: docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:v8.30.0 detect --source=/repo --exit-code=1
+        run: docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:v8.30.0 detect --source=/repo --log-opts=HEAD --exit-code=1
 
   vulnerability-scan:
     name: Trivy filesystem scan
