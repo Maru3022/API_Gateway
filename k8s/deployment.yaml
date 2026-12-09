@@ -20,6 +20,7 @@ spec:
         prometheus.io/path: "/actuator/prometheus"
         prometheus.io/port: "8080"
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: api-gateway
           image: your-registry/api-gateway:latest
