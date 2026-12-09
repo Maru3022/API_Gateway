@@ -1,7 +1,7 @@
 name: CI/CD
 on:
   pull_request:
-    branches: [main, tech/security-sast]
+    branches: [main, tech/security-sast, fix/block5-actuator-denial-clean]
   push:
     branches: [main]
   workflow_dispatch:
