@@ -2,9 +2,9 @@ name: CodeQL
 
 on:
   pull_request:
-    branches: [main, tech/security-sast]
+    branches: [main, tech/security-sast, fix/block5-actuator-denial-clean]
   push:
-    branches: [main]
+    branches: [main, security/disable-service-account-token]
   schedule:
     - cron: '23 4 * * 1'
   workflow_dispatch:
