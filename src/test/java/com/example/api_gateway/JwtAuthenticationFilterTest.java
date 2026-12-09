@@ -57,4 +57,22 @@ class JwtAuthenticationFilterTest {
         assertDoesNotThrow(config::validateAllowCredentials);
         assertNull(config.checkOrigin("https://untrusted.example"));
     }
+
+    @Test
+    void sensitiveActuatorEndpointsReturnNotFound() {
+        for (String path : new String[]{
+                "/actuator/env",
+                "/actuator/env/test",
+                "/actuator/heapdump",
+                "/actuator/configprops"
+        }) {
+            var exchange = MockServerWebExchange.from(MockServerHttpRequest.get(path));
+            var chain = mock(GatewayFilterChain.class);
+
+            new JwtAuthenticationFilter(mock(JwtUtil.class)).filter(exchange, chain).block();
+
+            assertEquals(HttpStatus.NOT_FOUND, exchange.getResponse().getStatusCode());
+            verifyNoInteractions(chain);
+        }
+    }
 }
