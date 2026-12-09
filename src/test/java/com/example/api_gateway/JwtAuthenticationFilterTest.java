@@ -64,7 +64,19 @@ class JwtAuthenticationFilterTest {
                 "/actuator/env",
                 "/actuator/env/test",
                 "/actuator/heapdump",
-                "/actuator/configprops"
+                "/actuator/configprops",
+                "/actuator/mappings",
+                "/actuator/beans",
+                "/actuator/conditions",
+                "/actuator/threaddump",
+                "/actuator/loggers",
+                "/actuator/loggers/ROOT",
+                "/actuator/caches",
+                "/actuator/scheduledtasks",
+                "/actuator/shutdown",
+                "/actuator/liquibase",
+                "/actuator/flyway",
+                "/actuator/integrationgraph"
         }) {
             var exchange = MockServerWebExchange.from(MockServerHttpRequest.get(path));
             var chain = mock(GatewayFilterChain.class);
