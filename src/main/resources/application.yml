@@ -17,7 +17,7 @@ spring:
         webflux:
           discovery:
             locator:
-              enabled: true
+              enabled: false
           routes:
             - id: auth-service
               uri: lb://training-service
@@ -177,6 +177,7 @@ management:
 
 jwt:
   secret: ${JWT_SECRET}
+  issuer: ${JWT_ISSUER:fitflow}
   expiration: ${JWT_EXPIRATION:86400000}
 
 eureka:
