@@ -27,9 +27,10 @@ public class SecurityConfig {
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers("/actuator/health/liveness", "/actuator/health/readiness", "/actuator/prometheus").permitAll()
                         .pathMatchers("/actuator/**").authenticated()
-                        .pathMatchers("/api/v1/auth/**").permitAll()
-                        .pathMatchers("/api/v1/users/*/avatar").permitAll()
-                        .pathMatchers("/api/v1/media/**").permitAll()
+                        // API authentication is enforced by JwtAuthenticationFilter (Gateway GlobalFilter).
+                        // Permit the request through Spring Security so that the Gateway filter can validate
+                        // the Bearer token and inject trusted identity headers before routing downstream.
+                        .pathMatchers("/api/v1/**").permitAll()
                         .anyExchange().authenticated()
                 )
                 .build();
