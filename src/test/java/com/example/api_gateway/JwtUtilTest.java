@@ -32,7 +32,6 @@ class JwtUtilTest {
     @Test
     void minimumLengthSecretIsAccepted() {
         var jwt = new JwtUtil();
-        ReflectionTestUtils.setField(jwt, "secret", "exactly-32-bytes-long-secret!!"); // 30 chars... let me fix
 
         // 32 bytes exactly
         ReflectionTestUtils.setField(jwt, "secret", "12345678901234567890123456789012");
