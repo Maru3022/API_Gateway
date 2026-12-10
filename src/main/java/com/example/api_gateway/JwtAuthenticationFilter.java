@@ -43,13 +43,17 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                 || path.startsWith("/api/v1/auth/")
                 || (HttpMethod.GET.equals(exchange.getRequest().getMethod())
                     && path.matches("/api/v1/users/[0-9a-fA-F-]+/avatar"))
-                || (HttpMethod.GET.equals(exchange.getRequest().getMethod())
-                    && path.startsWith("/api/v1/media/"))
                 || isPublicHealthProbe(exchange)) {
             return chain.filter(withoutIdentityHeaders(exchange));
         }
 
         String authHeader = exchange.getRequest().getHeaders().getFirst(AUTHORIZATION_HEADER);
+
+        if (HttpMethod.GET.equals(exchange.getRequest().getMethod())
+                && path.startsWith("/api/v1/media/")
+                && authHeader == null) {
+            return chain.filter(withoutIdentityHeaders(exchange));
+        }
 
         if (authHeader == null || !authHeader.startsWith(BEARER_PREFIX)) {
             exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
