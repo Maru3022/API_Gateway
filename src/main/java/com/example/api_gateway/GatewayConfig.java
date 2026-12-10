@@ -43,6 +43,11 @@ public class GatewayConfig {
             if (verifiedUser != null && !verifiedUser.isBlank()) {
                 return Mono.just("user:" + verifiedUser);
             }
+            // Gateway ingress is network-policy restricted to ingress-nginx, which overwrites X-Real-IP.
+            String clientIp = exchange.getRequest().getHeaders().getFirst("X-Real-IP");
+            if (clientIp != null && clientIp.length() <= 64 && clientIp.matches("[0-9A-Fa-f:.]+")) {
+                return Mono.just("anonymous:" + clientIp);
+            }
             String remoteAddress = exchange.getRequest().getRemoteAddress() != null
                     ? exchange.getRequest().getRemoteAddress().getHostString()
                     : "unknown";
