@@ -38,20 +38,22 @@ public class GatewayConfig {
 
     @Bean
     public KeyResolver userKeyResolver() {
-        return exchange -> Mono.just(exchange.getRequest().getRemoteAddress() != null
-                ? exchange.getRequest().getRemoteAddress().getHostString()
-                : "unknown");
+        return exchange -> {
+            String verifiedUser = exchange.getAttribute(JwtAuthenticationFilter.VERIFIED_USER_ATTRIBUTE);
+            if (verifiedUser != null && !verifiedUser.isBlank()) {
+                return Mono.just("user:" + verifiedUser);
+            }
+            String remoteAddress = exchange.getRequest().getRemoteAddress() != null
+                    ? exchange.getRequest().getRemoteAddress().getHostString()
+                    : "unknown";
+            return Mono.just("anonymous:" + remoteAddress);
+        };
     }
 
     @Bean
     @Primary
     public RedisRateLimiter redisRateLimiter(ReactiveRedisTemplate<String, String> redisTemplate) {
         return new RedisRateLimiter(replenishRate, burstCapacity);
-    }
-
-    @Bean
-    public RedisRateLimiter authRedisRateLimiter() {
-        return new RedisRateLimiter(1, 5);
     }
 
     @Bean
