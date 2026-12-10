@@ -27,7 +27,9 @@ spring:
                 - name: RequestRateLimiter
                   args:
                     key-resolver: "#{@userKeyResolver}"
-                    rate-limiter: "#{@authRedisRateLimiter}"
+                    redis-rate-limiter:
+                      replenish-rate: 1
+                      burst-capacity: 5
                 - name: CircuitBreaker
                   args:
                     name: authCircuitBreaker
