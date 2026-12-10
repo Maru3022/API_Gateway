@@ -128,6 +128,15 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void mediaDownloadsRequireAuthentication() {
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/media/private-document.pdf"));
+        var chain = mock(GatewayFilterChain.class);
+        new JwtAuthenticationFilter(mock(JwtUtil.class)).filter(exchange, chain).block();
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
+        verifyNoInteractions(chain);
+    }
+
+    @Test
     void onlyExactGetHealthProbePathsArePublic() {
         for (String path : new String[]{
                 "/actuator/health",
