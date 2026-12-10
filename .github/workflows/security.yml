@@ -108,3 +108,36 @@ jobs:
           path: trivy-results.json
           if-no-files-found: ignore
           retention-days: 7
+
+  image-scan:
+    name: Trivy container image scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Build production Docker image
+        run: docker build --pull --tag api-gateway:security-scan .
+      - name: Scan image for HIGH and CRITICAL vulnerabilities
+        shell: bash
+        run: |
+          set +e
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$RUNNER_TEMP:/output" \
+            aquasec/trivy:0.69.2 image --scanners vuln --severity CRITICAL,HIGH --exit-code 1 \
+            --format json --output /output/trivy-image-report.json api-gateway:security-scan
+          scan_status=$?
+          set -e
+          if [ -s "$RUNNER_TEMP/trivy-image-report.json" ]; then
+            jq -r '.Results[]? | .Target as $target | .Vulnerabilities[]? | [.VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "no-fixed-version"), .Severity, $target] | @tsv' "$RUNNER_TEMP/trivy-image-report.json" | sed 's/^/Image finding: /'
+          fi
+          exit "$scan_status"
+      - name: Upload redacted image scan report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-image-report-${{ github.run_id }}
+          path: ${{ runner.temp }}/trivy-image-report.json
+          if-no-files-found: ignore
+          retention-days: 7
