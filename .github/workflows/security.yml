@@ -125,7 +125,7 @@ jobs:
           java-version: '21'
           cache: maven
       - name: Build application
-        run: ./mvnw -B -ntp package
+        run: mvn -B -ntp package
       - name: Build production Docker image
         run: docker build --pull --tag api-gateway:security-scan .
       - name: Scan image for HIGH and CRITICAL vulnerabilities
