@@ -188,6 +188,47 @@ class JwtAuthenticationFilterComprehensiveTest {
     }
 
     @Test
+    void authenticatedMediaDownloadUsesVerifiedGatewayIdentity() {
+        String token = createToken("owner-1", "USER", "access");
+        when(jwtUtil.validateToken(token)).thenReturn(Mono.just(true));
+        when(jwtUtil.extractUsername(token)).thenReturn(Mono.just("owner-1"));
+        when(jwtUtil.extractRole(token)).thenReturn(Mono.just("USER"));
+
+        var exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/media/private-photo.png")
+                        .header("Authorization", "Bearer " + token)
+                        .header("X-User-Id", "forged-admin"));
+        var forwarded = new AtomicReference<ServerWebExchange>();
+        GatewayFilterChain chain = req -> {
+            forwarded.set(req);
+            return Mono.empty();
+        };
+
+        filter.filter(exchange, chain).block();
+
+        assertNotNull(forwarded.get());
+        assertEquals("owner-1", forwarded.get().getRequest().getHeaders().getFirst("X-User-Id"));
+        assertEquals("USER", forwarded.get().getRequest().getHeaders().getFirst("X-User-Role"));
+        assertEquals("test-gateway-secret",
+                forwarded.get().getRequest().getHeaders().getFirst("X-Internal-Gateway-Secret"));
+    }
+
+    @Test
+    void invalidBearerMediaDownloadIsRejectedInsteadOfDowngradedToAnonymous() {
+        when(jwtUtil.validateToken("invalid-token")).thenReturn(Mono.just(false));
+
+        var exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/media/private-photo.png")
+                        .header("Authorization", "Bearer invalid-token"));
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        filter.filter(exchange, chain).block();
+
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
+        verifyNoInteractions(chain);
+    }
+
+    @Test
     void publicAvatarEndpointDoesNotRequireJwt() {
         // Use a valid UUID format that matches the regex pattern
         var exchange = MockServerWebExchange.from(
