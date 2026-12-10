@@ -15,6 +15,8 @@ spring:
           discovery:
             locator:
               enabled: true
+          observability:
+            enabled: true
           globalcors:
             corsConfigurations:
               '[/**]':
@@ -185,7 +187,17 @@ management:
         http.server.requests: 0.5, 0.9, 0.95, 0.99
   tracing:
     sampling:
-      probability: 1.0
+      probability: ${MANAGEMENT_TRACING_SAMPLING_PROBABILITY:0.1}
+    export:
+      otlp:
+        enabled: true
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+          transport: http
+          timeout: 10s
 
 jwt:
   secret: ${JWT_SECRET}
