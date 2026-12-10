@@ -100,12 +100,21 @@ jobs:
             jq -r '.Results[]? | .Target as $target | .Secrets[]? | ["SECRET", .RuleID, .Title, .Severity, $target, (.StartLine // 0)] | @tsv' trivy-results.json | sed 's/^/Trivy finding: /'
           fi
           exit "$scan_status"
+      - name: Redact secret material from Trivy JSON before artifact upload
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -s trivy-results.json ]; then
+            jq 'walk(if type == "object" then with_entries(select((.key | ascii_downcase) != "match" and (.key | ascii_downcase) != "code")) else . end)' \
+              trivy-results.json > "$RUNNER_TEMP/trivy-results-redacted.json"
+          fi
       - name: Upload redacted Trivy report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: trivy-redacted-report-${{ github.run_id }}
-          path: trivy-results.json
+          path: ${{ runner.temp }}/trivy-results-redacted.json
           if-no-files-found: ignore
           retention-days: 7
 
