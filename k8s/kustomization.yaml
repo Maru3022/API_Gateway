@@ -8,6 +8,7 @@ resources:
   - service.yaml
   - hpa.yaml
   - ingress.yaml
+  - networkpolicy.yaml
 images:
   - name: ghcr.io/your-user-or-org/api-gateway
     newTag: latest
