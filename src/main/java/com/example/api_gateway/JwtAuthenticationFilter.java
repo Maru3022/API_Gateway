@@ -72,7 +72,6 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                                     return exchange.getResponse().setComplete().then(Mono.<reactor.util.function.Tuple2<String, String>>empty());
                                 }))
                                 .flatMap(identity -> {
-                                    exchange.getAttributes().put(VERIFIED_USER_ATTRIBUTE, identity.getT1());
                                     ServerHttpRequest mutatedRequest = exchange.getRequest().mutate()
                                             .headers(headers -> {
                                                 headers.remove(userIdHeader);
@@ -83,7 +82,11 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                                                 headers.set(INTERNAL_GATEWAY_SECRET_HEADER, gatewaySecret);
                                             })
                                             .build();
-                                    return chain.filter(exchange.mutate().request(mutatedRequest).build());
+                                    ServerWebExchange authenticatedExchange = exchange.mutate()
+                                            .request(mutatedRequest)
+                                            .build();
+                                    authenticatedExchange.getAttributes().put(VERIFIED_USER_ATTRIBUTE, identity.getT1());
+                                    return chain.filter(authenticatedExchange);
                                 });
                     } else {
                         exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
