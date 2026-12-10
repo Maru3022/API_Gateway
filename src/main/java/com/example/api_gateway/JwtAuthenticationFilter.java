@@ -49,12 +49,6 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
         String authHeader = exchange.getRequest().getHeaders().getFirst(AUTHORIZATION_HEADER);
 
-        if (HttpMethod.GET.equals(exchange.getRequest().getMethod())
-                && path.startsWith("/api/v1/media/")
-                && authHeader == null) {
-            return chain.filter(withoutIdentityHeaders(exchange));
-        }
-
         if (authHeader == null || !authHeader.startsWith(BEARER_PREFIX)) {
             exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
             return exchange.getResponse().setComplete();
