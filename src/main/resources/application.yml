@@ -180,6 +180,8 @@ management:
 jwt:
   secret: ${JWT_SECRET}
   expiration: ${JWT_EXPIRATION:86400000}
+  issuer: ${JWT_ISSUER:fitflow}
+  audience: ${JWT_ACCESS_AUDIENCE:fitflow-api}
 
 eureka:
   client:

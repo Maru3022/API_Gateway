@@ -358,9 +358,13 @@ class JwtAuthenticationFilterComprehensiveTest {
 
     private String createToken(String subject, String role, String type, Date expiration) {
         return Jwts.builder()
+                .issuer("fitflow")
                 .subject(subject)
+                .claim("aud", "fitflow-api")
                 .claim("role", role)
                 .claim("type", type)
+                .issuedAt(new Date())
+                .notBefore(new Date(System.currentTimeMillis() - 1_000))
                 .expiration(expiration)
                 .signWith(signingKey)
                 .compact();
