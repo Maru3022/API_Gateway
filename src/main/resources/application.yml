@@ -38,6 +38,10 @@ spring:
               predicates:
                 - Path=/api/v1/auth/**
               filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@userKeyResolver}"
+                    rate-limiter: "#{@authRedisRateLimiter}"
                 - name: CircuitBreaker
                   args:
                     name: authCircuitBreaker
@@ -125,6 +129,9 @@ gateway:
   rate-limiter:
     replenish-rate: ${RATE_LIMITER_REPLENISH_RATE:10}
     burst-capacity: ${RATE_LIMITER_BURST_CAPACITY:20}
+  auth-rate-limiter:
+    replenish-rate: ${AUTH_RATE_LIMITER_REPLENISH_RATE:2}
+    burst-capacity: ${AUTH_RATE_LIMITER_BURST_CAPACITY:5}
   jwt:
     user-id-header: ${JWT_USER_ID_HEADER:X-User-Id}
   timeout: ${GATEWAY_TIMEOUT_MS:5000}
@@ -159,12 +166,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health, info, prometheus, metrics, gateway
+        include: health,prometheus
   endpoint:
     prometheus:
       enabled: true
     health:
-      show-details: always
+      show-details: never
+      show-components: never
       probes:
         enabled: true
   metrics:
