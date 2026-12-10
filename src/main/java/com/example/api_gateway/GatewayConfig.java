@@ -28,6 +28,12 @@ public class GatewayConfig {
     @Value("${gateway.rate-limiter.burst-capacity}")
     private int burstCapacity;
 
+    @Value("${gateway.auth-rate-limiter.replenish-rate:2}")
+    private int authReplenishRate;
+
+    @Value("${gateway.auth-rate-limiter.burst-capacity:5}")
+    private int authBurstCapacity;
+
     @Value("${gateway.timeout:5000}")
     private long timeoutMs;
 
@@ -48,6 +54,16 @@ public class GatewayConfig {
     @Bean
     public RedisRateLimiter redisRateLimiter(ReactiveRedisTemplate<String, String> redisTemplate) {
         return new RedisRateLimiter(replenishRate, burstCapacity);
+    }
+
+    /**
+     * Separate IP-based throttle for anonymous login and registration requests.
+     * JwtAuthenticationFilter strips client-supplied identity headers on /auth/**,
+     * so userKeyResolver falls back to the socket remote address.
+     */
+    @Bean
+    public RedisRateLimiter authRedisRateLimiter() {
+        return new RedisRateLimiter(authReplenishRate, authBurstCapacity);
     }
 
     /**
