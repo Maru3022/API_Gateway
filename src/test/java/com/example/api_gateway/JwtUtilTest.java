@@ -1,7 +1,12 @@
 package com.example.api_gateway;
 
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -45,14 +50,23 @@ class JwtUtilTest {
     @Test
     void validateTokenRejectsExpiredToken() {
         var jwt = new JwtUtil();
-        ReflectionTestUtils.setField(jwt, "secret", "test-only-key-with-at-least-32-bytes-long-secret");
+        String secret = "test-only-key-with-at-least-32-bytes-long-secret";
+        ReflectionTestUtils.setField(jwt, "secret", secret);
         ReflectionTestUtils.setField(jwt, "expiration", 86400000L);
 
-        boolean valid = jwt.validateToken("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0IiwiZXhwIjoxMDAwMDAwMDAwLCJ0eXBlIjoiYWNjZXNzIn0.fake-signature").block();
-        // Should be false — either because signature is invalid or token is expired
-        assertFalse(valid);
-    }
+        long now = System.currentTimeMillis();
+        String expiredToken = Jwts.builder()
+                .setSubject("test-user")
+                .setIssuer("fitflow")
+                .setAudience("fitflow-api")
+                .setNotBefore(new Date(now - 120_000))
+                .setExpiration(new Date(now - 1_000))
+                .claim("type", "access")
+                .signWith(Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8)))
+                .compact();
 
+        assertFalse(jwt.validateToken(expiredToken).block());
+    }
     @Test
     void validateTokenRejectsNonAccessTokenType() {
         var jwt = new JwtUtil();
