@@ -94,6 +94,7 @@ public class JwtUtil {
                         && !subject.isBlank()
                         && isUuid(subject)
                         && issuer.equals(claims.getIssuer())
+                        && role != null
                         && ALLOWED_ROLES.contains(role)
                         && "access".equals(claims.get("type", String.class))
                         && issuedAt != null
