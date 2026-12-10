@@ -5,3 +5,4 @@ metadata:
   namespace: fitness-platform
 data:
   EUREKA_SERVER_URL: "http://eureka-server.eureka.svc.cluster.local:8761/eureka/"
+  MANAGEMENT_SERVER_PORT: "8081"
