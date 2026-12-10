@@ -23,10 +23,12 @@ public class SecurityConfig {
     public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {   
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
+                .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
+                .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))    
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers("/actuator/health/liveness", "/actuator/health/readiness", "/actuator/prometheus").permitAll()
-                        .pathMatchers("/actuator/**").authenticated()
+                        .pathMatchers("/actuator/**").denyAll()
                         // API authentication is enforced by JwtAuthenticationFilter (Gateway GlobalFilter).
                         // Permit the request through Spring Security so that the Gateway filter can validate
                         // the Bearer token and inject trusted identity headers before routing downstream.
