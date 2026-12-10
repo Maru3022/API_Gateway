@@ -18,23 +18,6 @@ spring:
           discovery:
             locator:
               enabled: true
-          globalcors:
-            corsConfigurations:
-              '[/**]':
-                allowedOrigins:
-                  - "http://localhost:3000"
-                  - "http://localhost:5173"
-                  - "http://localhost:8080"
-                allowedMethods:
-                  - GET
-                  - POST
-                  - PUT
-                  - PATCH
-                  - DELETE
-                  - OPTIONS
-                allowedHeaders: "*"
-                allowCredentials: true
-                maxAge: 3600
           routes:
             - id: auth-service
               uri: lb://training-service
@@ -127,6 +110,8 @@ spring:
             enabled: true
 
 gateway:
+  cors:
+    allowed-origins: ${GATEWAY_CORS_ALLOWED_ORIGINS:}
   rate-limiter:
     replenish-rate: ${RATE_LIMITER_REPLENISH_RATE:10}
     burst-capacity: ${RATE_LIMITER_BURST_CAPACITY:20}
@@ -161,15 +146,18 @@ resilience4j:
         timeoutDuration: 5s
 
 management:
+  server:
+    port: ${MANAGEMENT_SERVER_PORT:8081}
   endpoints:
     web:
       exposure:
-        include: health, info, prometheus, metrics, gateway
+        include: health, prometheus
   endpoint:
     prometheus:
       enabled: true
     health:
-      show-details: always
+      show-details: never
+      show-components: never
       probes:
         enabled: true
   metrics:
