@@ -48,6 +48,11 @@ public class GatewayConfig {
     }
 
     @Bean
+    public RedisRateLimiter authRedisRateLimiter() {
+        return new RedisRateLimiter(1, 5);
+    }
+
+    @Bean
     public GlobalFilter globalTimeoutFilter() {
         return (exchange, chain) -> {
             Duration timeout = Duration.ofMillis(timeoutMs);
