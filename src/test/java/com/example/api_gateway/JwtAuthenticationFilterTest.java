@@ -109,6 +109,7 @@ class JwtAuthenticationFilterTest {
         assertEquals("USER", forwarded.get().getRequest().getHeaders().getFirst("X-User-Role"));
         assertEquals("test-gateway-secret", forwarded.get().getRequest().getHeaders()
                 .getFirst("X-Internal-Gateway-Secret"));
+        assertEquals("owner-1", forwarded.get().getAttribute(JwtAuthenticationFilter.VERIFIED_USER_ATTRIBUTE));
     }
 
     @Test
