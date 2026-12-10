@@ -35,22 +35,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
-        if (path.equals("/actuator/env")
-                || path.startsWith("/actuator/env/")
-                || path.equals("/actuator/heapdump")
-                || path.equals("/actuator/configprops")
-                || path.equals("/actuator/mappings")
-                || path.equals("/actuator/beans")
-                || path.equals("/actuator/conditions")
-                || path.equals("/actuator/threaddump")
-                || path.equals("/actuator/loggers")
-                || path.startsWith("/actuator/loggers/")
-                || path.equals("/actuator/caches")
-                || path.equals("/actuator/scheduledtasks")
-                || path.equals("/actuator/shutdown")
-                || path.equals("/actuator/liquibase")
-                || path.equals("/actuator/flyway")
-                || path.equals("/actuator/integrationgraph")) {
+        if (path.startsWith("/actuator/") && !isPublicHealthProbe(exchange)) {
             exchange.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
             return exchange.getResponse().setComplete();
         }
@@ -60,7 +45,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                     && path.matches("/api/v1/users/[0-9a-fA-F-]+/avatar"))
                 || (HttpMethod.GET.equals(exchange.getRequest().getMethod())
                     && path.startsWith("/api/v1/media/"))
-                || path.startsWith("/actuator/")) {
+                || isPublicHealthProbe(exchange)) {
             return chain.filter(withoutIdentityHeaders(exchange));
         }
 
@@ -100,6 +85,16 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                         return exchange.getResponse().setComplete();
                     }
                 });
+    }
+
+    private boolean isPublicHealthProbe(ServerWebExchange exchange) {
+        if (!HttpMethod.GET.equals(exchange.getRequest().getMethod())) {
+            return false;
+        }
+        String path = exchange.getRequest().getURI().getPath();
+        return "/actuator/health".equals(path)
+                || "/actuator/health/liveness".equals(path)
+                || "/actuator/health/readiness".equals(path);
     }
 
     private ServerWebExchange withoutIdentityHeaders(ServerWebExchange exchange) {
