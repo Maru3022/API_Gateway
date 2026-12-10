@@ -43,6 +43,75 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void anonymousPublicMediaCannotForwardForgedIdentityHeaders() {
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/media/public-photo.png")
+                .header("X-User-Id", "forged-admin")
+                .header("X-User-Role", "ADMIN")
+                .header("X-Internal-Gateway-Secret", "forged"));
+        var forwarded = new AtomicReference<ServerWebExchange>();
+        GatewayFilterChain chain = request -> {
+            forwarded.set(request);
+            return reactor.core.publisher.Mono.empty();
+        };
+        var filter = new JwtAuthenticationFilter(mock(JwtUtil.class));
+        ReflectionTestUtils.setField(filter, "userIdHeader", "X-User-Id");
+        ReflectionTestUtils.setField(filter, "gatewaySecret", "test-gateway-secret");
+
+        filter.filter(exchange, chain).block();
+
+        assertNotNull(forwarded.get());
+        assertNull(forwarded.get().getRequest().getHeaders().getFirst("X-User-Id"));
+        assertNull(forwarded.get().getRequest().getHeaders().getFirst("X-User-Role"));
+        assertEquals("test-gateway-secret", forwarded.get().getRequest().getHeaders()
+                .getFirst("X-Internal-Gateway-Secret"));
+    }
+
+    @Test
+    void invalidBearerTokenCannotDowngradePrivateMediaDownloadToAnonymous() {
+        var jwt = mock(JwtUtil.class);
+        when(jwt.validateToken("invalid-token")).thenReturn(reactor.core.publisher.Mono.just(false));
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/media/private-photo.png")
+                .header("Authorization", "Bearer invalid-token"));
+        var chain = mock(GatewayFilterChain.class);
+        var filter = new JwtAuthenticationFilter(jwt);
+        ReflectionTestUtils.setField(filter, "userIdHeader", "X-User-Id");
+        ReflectionTestUtils.setField(filter, "gatewaySecret", "test-gateway-secret");
+
+        filter.filter(exchange, chain).block();
+
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
+        verifyNoInteractions(chain);
+    }
+
+    @Test
+    void authenticatedMediaDownloadForwardsOnlyVerifiedIdentity() {
+        var jwt = mock(JwtUtil.class);
+        when(jwt.validateToken("valid-token")).thenReturn(reactor.core.publisher.Mono.just(true));
+        when(jwt.extractUsername("valid-token")).thenReturn(reactor.core.publisher.Mono.just("owner-1"));
+        when(jwt.extractRole("valid-token")).thenReturn(reactor.core.publisher.Mono.just("USER"));
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/media/private-photo.png")
+                .header("Authorization", "Bearer valid-token")
+                .header("X-User-Id", "forged-admin")
+                .header("X-User-Role", "ADMIN"));
+        var forwarded = new AtomicReference<ServerWebExchange>();
+        GatewayFilterChain chain = request -> {
+            forwarded.set(request);
+            return reactor.core.publisher.Mono.empty();
+        };
+        var filter = new JwtAuthenticationFilter(jwt);
+        ReflectionTestUtils.setField(filter, "userIdHeader", "X-User-Id");
+        ReflectionTestUtils.setField(filter, "gatewaySecret", "test-gateway-secret");
+
+        filter.filter(exchange, chain).block();
+
+        assertNotNull(forwarded.get());
+        assertEquals("owner-1", forwarded.get().getRequest().getHeaders().getFirst("X-User-Id"));
+        assertEquals("USER", forwarded.get().getRequest().getHeaders().getFirst("X-User-Role"));
+        assertEquals("test-gateway-secret", forwarded.get().getRequest().getHeaders()
+                .getFirst("X-Internal-Gateway-Secret"));
+    }
+
+    @Test
     void malformedTokenIsRejectedWithoutThrowing() {
         var jwt = new JwtUtil();
         ReflectionTestUtils.setField(jwt, "secret", "test-only-key-with-at-least-32-bytes-long");
