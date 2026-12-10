@@ -75,8 +75,8 @@ public class JwtUtil {
 
     private boolean isUuid(String value) {
         try {
-            UUID.fromString(value);
-            return true;
+            UUID parsed = UUID.fromString(value);
+            return parsed.toString().equalsIgnoreCase(value);
         } catch (IllegalArgumentException exception) {
             return false;
         }
@@ -98,7 +98,7 @@ public class JwtUtil {
                         && ALLOWED_ROLES.contains(role)
                         && "access".equals(claims.get("type", String.class))
                         && issuedAt != null
-                        && !issuedAt.after(new Date())
+                        && issuedAt.getTime() <= System.currentTimeMillis() + 30_000L
                         && expiresAt != null
                         && expiresAt.after(new Date());
             } catch (JwtException | IllegalArgumentException exception) {
