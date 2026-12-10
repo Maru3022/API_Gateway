@@ -1,0 +1,110 @@
+name: Security
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, feature/api-gateway-hardening]
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  actions: read
+  contents: read
+  security-events: write
+
+jobs:
+  codeql:
+    name: CodeQL Java analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: java-kotlin
+          build-mode: autobuild
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+
+  secret-scan:
+    name: Gitleaks full-history secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - name: Scan git history and report redacted finding locations
+        shell: bash
+        run: |
+          set +e
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "${{ github.workspace }}:/repo" \
+            -v "$RUNNER_TEMP:/output" \
+            zricethezav/gitleaks:v8.30.0 detect \
+              --source=/repo --log-opts=HEAD --redact=100 \
+              --report-format=json --report-path=/output/gitleaks-report.json \
+              --exit-code=1
+          scan_status=$?
+          set -e
+          if [ -s "$RUNNER_TEMP/gitleaks-report.json" ]; then
+            jq -r '.[] | [.RuleID, .File, .StartLine, .Commit, .Fingerprint] | @tsv' "$RUNNER_TEMP/gitleaks-report.json" | sed 's/^/Gitleaks finding: /'
+          fi
+          exit "$scan_status"
+      - name: Upload redacted Gitleaks report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: gitleaks-redacted-report-${{ github.run_id }}
+          path: ${{ runner.temp }}/gitleaks-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  vulnerability-scan:
+    name: Trivy filesystem and configuration scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Scan source, dependencies, secrets, and configuration
+        shell: bash
+        run: |
+          set +e
+          docker run --rm -v "${{ github.workspace }}:/repo" aquasec/trivy:0.69.2 fs \
+            --scanners vuln,secret,misconfig --severity CRITICAL,HIGH --exit-code 1 \
+            --format json --output /repo/trivy-results.json /repo
+          scan_status=$?
+          set -e
+          if [ -s trivy-results.json ]; then
+            jq -r '.Results[]? | .Target as $target | .Vulnerabilities[]? | ["VULN", .VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "no-fixed-version"), .Severity, $target] | @tsv' trivy-results.json | sed 's/^/Trivy finding: /'
+            jq -r '.Results[]? | .Target as $target | .Misconfigurations[]? | ["MISCONFIG", .ID, .Title, .Severity, $target, (.CauseMetadata.StartLine // 0)] | @tsv' trivy-results.json | sed 's/^/Trivy finding: /'
+            jq -r '.Results[]? | .Target as $target | .Secrets[]? | ["SECRET", .RuleID, .Title, .Severity, $target, (.StartLine // 0)] | @tsv' trivy-results.json | sed 's/^/Trivy finding: /'
+          fi
+          exit "$scan_status"
+      - name: Upload redacted Trivy report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-redacted-report-${{ github.run_id }}
+          path: trivy-results.json
+          if-no-files-found: ignore
+          retention-days: 7
