@@ -70,7 +70,7 @@ class JwtAuthenticationFilterTest {
     void invalidBearerTokenCannotDowngradePrivateMediaDownloadToAnonymous() {
         var jwt = mock(JwtUtil.class);
         when(jwt.validateToken("invalid-token")).thenReturn(reactor.core.publisher.Mono.just(false));
-        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/media/private-photo.png")
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/media/private-document.pdf")
                 .header("Authorization", "Bearer invalid-token"));
         var chain = mock(GatewayFilterChain.class);
         var filter = new JwtAuthenticationFilter(jwt);
@@ -89,7 +89,7 @@ class JwtAuthenticationFilterTest {
         when(jwt.validateToken("valid-token")).thenReturn(reactor.core.publisher.Mono.just(true));
         when(jwt.extractUsername("valid-token")).thenReturn(reactor.core.publisher.Mono.just("owner-1"));
         when(jwt.extractRole("valid-token")).thenReturn(reactor.core.publisher.Mono.just("USER"));
-        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/media/private-photo.png")
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/media/private-document.pdf")
                 .header("Authorization", "Bearer valid-token")
                 .header("X-User-Id", "forged-admin")
                 .header("X-User-Role", "ADMIN"));
