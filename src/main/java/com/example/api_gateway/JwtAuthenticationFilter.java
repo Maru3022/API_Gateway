@@ -13,6 +13,8 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.util.Locale;
+import java.nio.charset.StandardCharsets;
+import jakarta.annotation.PostConstruct;
 
 @Component
 public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
@@ -34,6 +36,13 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
     public JwtAuthenticationFilter(JwtUtil jwtUtil) {
         this.jwtUtil = jwtUtil;
+    }
+
+    @PostConstruct
+    void validateGatewaySecret() {
+        if (gatewaySecret == null || gatewaySecret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("INTERNAL_GATEWAY_SECRET must contain at least 32 bytes");
+        }
     }
 
     @Override
