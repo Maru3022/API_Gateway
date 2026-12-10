@@ -59,6 +59,55 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void onlyExactGetHealthProbePathsArePublic() {
+        for (String path : new String[]{
+                "/actuator/health",
+                "/actuator/health/liveness",
+                "/actuator/health/readiness"
+        }) {
+            var exchange = MockServerWebExchange.from(MockServerHttpRequest.get(path));
+            var forwarded = new AtomicReference<ServerWebExchange>();
+            GatewayFilterChain chain = request -> {
+                forwarded.set(request);
+                return reactor.core.publisher.Mono.empty();
+            };
+            var filter = new JwtAuthenticationFilter(mock(JwtUtil.class));
+            ReflectionTestUtils.setField(filter, "gatewaySecret", "test-gateway-secret");
+
+            filter.filter(exchange, chain).block();
+
+            assertNotNull(forwarded.get(), path);
+            assertEquals("test-gateway-secret", forwarded.get().getRequest().getHeaders()
+                    .getFirst("X-Internal-Gateway-Secret"));
+        }
+    }
+
+    @Test
+    void actuatorMetricsAndRouteIntrospectionAreNotPublicOnApplicationPort() {
+        for (String path : new String[]{"/actuator/prometheus", "/actuator/metrics", "/actuator/gateway"}) {
+            var exchange = MockServerWebExchange.from(MockServerHttpRequest.get(path));
+            var chain = mock(GatewayFilterChain.class);
+            new JwtAuthenticationFilter(mock(JwtUtil.class)).filter(exchange, chain).block();
+            assertEquals(HttpStatus.NOT_FOUND, exchange.getResponse().getStatusCode());
+            verifyNoInteractions(chain);
+        }
+    }
+
+    @Test
+    void healthDetailsSubpathsAndNonGetProbesAreNotPublic() {
+        for (var request : new org.springframework.mock.http.server.reactive.MockServerHttpRequest[]{
+                MockServerHttpRequest.get("/actuator/health/db").build(),
+                MockServerHttpRequest.post("/actuator/health/readiness").build()
+        }) {
+            var exchange = MockServerWebExchange.from(request);
+            var chain = mock(GatewayFilterChain.class);
+            new JwtAuthenticationFilter(mock(JwtUtil.class)).filter(exchange, chain).block();
+            assertEquals(HttpStatus.NOT_FOUND, exchange.getResponse().getStatusCode());
+            verifyNoInteractions(chain);
+        }
+    }
+
+    @Test
     void sensitiveActuatorEndpointsReturnNotFound() {
         for (String path : new String[]{
                 "/actuator/env",
