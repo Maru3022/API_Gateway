@@ -43,27 +43,20 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    void anonymousPublicMediaCannotForwardForgedIdentityHeaders() {
+    void mediaDownloadsRequireAuthenticationAndCannotForwardForgedIdentityHeaders() {
         var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/media/public-photo.png")
                 .header("X-User-Id", "forged-admin")
                 .header("X-User-Role", "ADMIN")
                 .header("X-Internal-Gateway-Secret", "forged"));
-        var forwarded = new AtomicReference<ServerWebExchange>();
-        GatewayFilterChain chain = request -> {
-            forwarded.set(request);
-            return reactor.core.publisher.Mono.empty();
-        };
+        var chain = mock(GatewayFilterChain.class);
         var filter = new JwtAuthenticationFilter(mock(JwtUtil.class));
         ReflectionTestUtils.setField(filter, "userIdHeader", "X-User-Id");
         ReflectionTestUtils.setField(filter, "gatewaySecret", "test-gateway-secret");
 
         filter.filter(exchange, chain).block();
 
-        assertNotNull(forwarded.get());
-        assertNull(forwarded.get().getRequest().getHeaders().getFirst("X-User-Id"));
-        assertNull(forwarded.get().getRequest().getHeaders().getFirst("X-User-Role"));
-        assertEquals("test-gateway-secret", forwarded.get().getRequest().getHeaders()
-                .getFirst("X-Internal-Gateway-Secret"));
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
+        verifyNoInteractions(chain);
     }
 
     @Test
