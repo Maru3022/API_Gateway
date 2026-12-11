@@ -12,6 +12,9 @@ import javax.crypto.SecretKey;
 import java.util.Date;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Function;
+import java.util.Set;
+import java.util.UUID;
+import jakarta.annotation.PostConstruct;
 
 @Component
 public class JwtUtil {
@@ -21,6 +24,27 @@ public class JwtUtil {
 
     @Value("${jwt.expiration}")
     private long expiration;
+
+    @Value("${jwt.issuer:fitflow}")
+    private String issuer = "fitflow";
+
+    @Value("${jwt.audience:fitflow-api}")
+    private String audience = "fitflow-api";
+
+    private static final Set<String> ALLOWED_ROLES = Set.of("ATHLETE", "COACH", "ADMIN");
+
+    @PostConstruct
+    void validateConfiguration() {
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("JWT_SECRET must contain at least 32 bytes");
+        }
+        if (issuer == null || issuer.isBlank()) {
+            throw new IllegalStateException("JWT_ISSUER must not be blank");
+        }
+        if (audience == null || audience.isBlank()) {
+            throw new IllegalStateException("JWT_AUDIENCE must not be blank");
+        }
+    }
 
     private SecretKey getSigningKey() {
         return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
@@ -55,19 +79,36 @@ public class JwtUtil {
                 .getPayload();
     }
 
-    private Mono<Boolean> isTokenExpired(String token) {
-        return extractExpiration(token)
-                .map(expiration -> expiration.before(new Date()));
+    private boolean isUuid(String value) {
+        try {
+            UUID parsed = UUID.fromString(value);
+            return parsed.toString().equalsIgnoreCase(value);
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
     }
 
     public Mono<Boolean> validateToken(String token) {
         return Mono.fromCallable(() -> {
             try {
                 Claims claims = extractAllClaims(token);
-                return claims.getSubject() != null && !claims.getSubject().isBlank()
+                String subject = claims.getSubject();
+                String role = claims.get("role", String.class);
+                Date issuedAt = claims.getIssuedAt();
+                Date expiresAt = claims.getExpiration();
+                return subject != null
+                        && !subject.isBlank()
+                        && isUuid(subject)
+                        && issuer.equals(claims.getIssuer())
+                        && claims.getAudience() != null
+                        && claims.getAudience().contains(audience)
+                        && role != null
+                        && ALLOWED_ROLES.contains(role)
                         && "access".equals(claims.get("type", String.class))
-                        && claims.getExpiration() != null
-                        && claims.getExpiration().after(new Date());
+                        && issuedAt != null
+                        && issuedAt.getTime() <= System.currentTimeMillis() + 30_000L
+                        && expiresAt != null
+                        && expiresAt.after(new Date());
             } catch (JwtException | IllegalArgumentException exception) {
                 return false;
             }

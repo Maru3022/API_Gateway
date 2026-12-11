@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
@@ -16,8 +17,8 @@ import java.util.Arrays;
 @EnableWebFluxSecurity
 public class SecurityConfig {
 
-    @Value("${gateway.cors.allowed-origins:http://localhost:3000,http://localhost:5000,http://localhost:5173,http://localhost:8080}")
-    private String[] allowedOrigins = {"http://localhost:3000", "http://localhost:5000", "http://localhost:5173", "http://localhost:8080"};
+    @Value("${gateway.cors.allowed-origins:}")
+    private String allowedOriginsCsv = "";
 
     @Bean
     public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
@@ -25,15 +26,10 @@ public class SecurityConfig {
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeExchange(exchanges -> exchanges
-                        .pathMatchers("/actuator/env", "/actuator/env/**",
-                                "/actuator/heapdump", "/actuator/configprops",
-                                "/actuator/mappings", "/actuator/beans",
-                                "/actuator/conditions", "/actuator/threaddump",
-                                "/actuator/loggers", "/actuator/loggers/**",
-                                "/actuator/caches", "/actuator/scheduledtasks",
-                                "/actuator/shutdown", "/actuator/liquibase",
-                                "/actuator/flyway", "/actuator/integrationgraph").denyAll()
-                        .pathMatchers("/actuator/**").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/actuator/health",
+                                "/actuator/health/liveness", "/actuator/health/readiness",
+                                "/actuator/prometheus").permitAll()
+                        .pathMatchers("/actuator/**").denyAll()
                         .anyExchange().permitAll()
                 )
                 .build();
@@ -42,7 +38,12 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(Arrays.asList(allowedOrigins));
+        configuration.setAllowedOrigins(allowedOriginsCsv.isBlank()
+                ? java.util.List.of()
+                : Arrays.stream(allowedOriginsCsv.split(","))
+                        .map(String::trim)
+                        .filter(origin -> !origin.isEmpty())
+                        .toList());
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setAllowCredentials(true);

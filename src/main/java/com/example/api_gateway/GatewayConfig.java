@@ -7,6 +7,7 @@ import org.springframework.cloud.gateway.filter.ratelimit.KeyResolver;
 import org.springframework.cloud.gateway.filter.ratelimit.RedisRateLimiter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.Ordered;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
 import org.springframework.http.HttpMethod;
@@ -37,12 +38,25 @@ public class GatewayConfig {
 
     @Bean
     public KeyResolver userKeyResolver() {
-        return exchange -> Mono.just(exchange.getRequest().getRemoteAddress() != null
-                ? exchange.getRequest().getRemoteAddress().getHostString()
-                : "unknown");
+        return exchange -> {
+            String verifiedUser = exchange.getAttribute(JwtAuthenticationFilter.VERIFIED_USER_ATTRIBUTE);
+            if (verifiedUser != null && !verifiedUser.isBlank()) {
+                return Mono.just("user:" + verifiedUser);
+            }
+            // Gateway ingress is network-policy restricted to ingress-nginx, which overwrites X-Real-IP.
+            String clientIp = exchange.getRequest().getHeaders().getFirst("X-Real-IP");
+            if (clientIp != null && clientIp.length() <= 64 && clientIp.matches("[0-9A-Fa-f:.]+")) {
+                return Mono.just("anonymous:" + clientIp);
+            }
+            String remoteAddress = exchange.getRequest().getRemoteAddress() != null
+                    ? exchange.getRequest().getRemoteAddress().getHostString()
+                    : "unknown";
+            return Mono.just("anonymous:" + remoteAddress);
+        };
     }
 
     @Bean
+    @Primary
     public RedisRateLimiter redisRateLimiter(ReactiveRedisTemplate<String, String> redisTemplate) {
         return new RedisRateLimiter(replenishRate, burstCapacity);
     }
