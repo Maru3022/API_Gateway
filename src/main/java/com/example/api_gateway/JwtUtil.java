@@ -28,6 +28,9 @@ public class JwtUtil {
     @Value("${jwt.issuer:fitflow}")
     private String issuer = "fitflow";
 
+    @Value("${jwt.audience:fitflow-api}")
+    private String audience = "fitflow-api";
+
     private static final Set<String> ALLOWED_ROLES = Set.of("ATHLETE", "COACH", "ADMIN");
 
     @PostConstruct
@@ -37,6 +40,9 @@ public class JwtUtil {
         }
         if (issuer == null || issuer.isBlank()) {
             throw new IllegalStateException("JWT_ISSUER must not be blank");
+        }
+        if (audience == null || audience.isBlank()) {
+            throw new IllegalStateException("JWT_AUDIENCE must not be blank");
         }
     }
 
@@ -94,6 +100,8 @@ public class JwtUtil {
                         && !subject.isBlank()
                         && isUuid(subject)
                         && issuer.equals(claims.getIssuer())
+                        && claims.getAudience() != null
+                        && claims.getAudience().contains(audience)
                         && role != null
                         && ALLOWED_ROLES.contains(role)
                         && "access".equals(claims.get("type", String.class))
