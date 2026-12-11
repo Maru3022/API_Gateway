@@ -22,16 +22,25 @@ class JwtUtilSecurityTest {
         var util = new JwtUtil();
         ReflectionTestUtils.setField(util, "secret", SECRET);
         ReflectionTestUtils.setField(util, "issuer", "fitflow");
+        ReflectionTestUtils.setField(util, "audience", "fitflow-api");
         return util;
     }
 
     private String token(String issuer, String subject, String role, String type, Instant issuedAt, Instant expiresAt) {
+        return token(issuer, subject, role, type, issuedAt, expiresAt, "fitflow-api");
+    }
+
+    private String token(String issuer, String subject, String role, String type, Instant issuedAt, Instant expiresAt,
+                         String audience) {
         var builder = Jwts.builder()
                 .subject(subject)
                 .claim("role", role)
                 .claim("type", type)
                 .issuedAt(Date.from(issuedAt))
                 .expiration(Date.from(expiresAt));
+        if (audience != null) {
+            builder.audience().add(audience).and();
+        }
         if (issuer != null) {
             builder.issuer(issuer);
         }
@@ -44,6 +53,23 @@ class JwtUtilSecurityTest {
         String token = token("fitflow", UUID.randomUUID().toString(), "ATHLETE", "access",
                 now.minusSeconds(5), now.plusSeconds(60));
         assertTrue(jwtUtil().validateToken(token).block());
+    }
+
+
+    @Test
+    void rejectsMissingAudience() {
+        var now = Instant.now();
+        String token = token("fitflow", UUID.randomUUID().toString(), "ATHLETE", "access",
+                now.minusSeconds(5), now.plusSeconds(60), null);
+        assertFalse(jwtUtil().validateToken(token).block());
+    }
+
+    @Test
+    void rejectsWrongAudience() {
+        var now = Instant.now();
+        String token = token("fitflow", UUID.randomUUID().toString(), "ATHLETE", "access",
+                now.minusSeconds(5), now.plusSeconds(60), "another-api");
+        assertFalse(jwtUtil().validateToken(token).block());
     }
 
     @Test
