@@ -12,7 +12,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-import java.util.Locale;
 import java.nio.charset.StandardCharsets;
 import jakarta.annotation.PostConstruct;
 
@@ -57,7 +56,6 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                 || path.startsWith("/api/v1/auth/")
                 || (HttpMethod.GET.equals(exchange.getRequest().getMethod())
                     && path.matches("/api/v1/users/[0-9a-fA-F-]+/avatar"))
-                || isPublicMediaAsset(exchange)
                 || isPublicHealthProbe(exchange)) {
             return chain.filter(withoutIdentityHeaders(exchange));
         }
@@ -102,19 +100,6 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                         return exchange.getResponse().setComplete();
                     }
                 });
-    }
-
-    private boolean isPublicMediaAsset(ServerWebExchange exchange) {
-        if (!HttpMethod.GET.equals(exchange.getRequest().getMethod())) {
-            return false;
-        }
-        String path = exchange.getRequest().getURI().getPath().toLowerCase(Locale.ROOT);
-        if (!path.startsWith("/api/v1/media/")) {
-            return false;
-        }
-        return path.endsWith(".jpg") || path.endsWith(".jpeg")
-                || path.endsWith(".png") || path.endsWith(".webp")
-                || path.endsWith(".mp4") || path.endsWith(".webm");
     }
 
     private boolean isPublicHealthProbe(ServerWebExchange exchange) {
