@@ -25,6 +25,14 @@ public class SecurityConfig {
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeExchange(exchanges -> exchanges
+                        .pathMatchers("/actuator/env", "/actuator/env/**",
+                                "/actuator/heapdump", "/actuator/configprops",
+                                "/actuator/mappings", "/actuator/beans",
+                                "/actuator/conditions", "/actuator/threaddump",
+                                "/actuator/loggers", "/actuator/loggers/**",
+                                "/actuator/caches", "/actuator/scheduledtasks",
+                                "/actuator/shutdown", "/actuator/liquibase",
+                                "/actuator/flyway", "/actuator/integrationgraph").denyAll()
                         .pathMatchers("/actuator/**").permitAll()
                         .anyExchange().permitAll()
                 )

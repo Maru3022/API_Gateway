@@ -4,4 +4,4 @@ metadata:
   name: api-gateway-config
   namespace: fitness-platform
 data:
-  EUREKA_SERVER_URL: "http://eureka-server:8761/eureka/"
+  EUREKA_SERVER_URL: "http://eureka-server.eureka.svc.cluster.local:8761/eureka/"
