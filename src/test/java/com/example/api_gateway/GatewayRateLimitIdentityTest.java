@@ -11,6 +11,7 @@ import java.net.InetSocketAddress;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -47,7 +48,17 @@ class GatewayRateLimitIdentityTest {
     }
 
     @Test
-    void anonymousPublicMediaCannotForgeAnAuthenticatedBucket() {
-        assertEquals("anonymous:127.0.0.1", resolve("alice", "/api/v1/media/public-photo.png", false));
+    void anonymousMediaRequestsAreRejectedBeforeRateLimitResolution() {
+        var filter = new JwtAuthenticationFilter(mock(JwtUtil.class));
+        ReflectionTestUtils.setField(filter, "userIdHeader", "X-User-Id");
+        ReflectionTestUtils.setField(filter, "gatewaySecret", "test-secret");
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/media/public-photo.png")
+                .remoteAddress(new InetSocketAddress("127.0.0.1", 1234)));
+        GatewayFilterChain chain = mock(GatewayFilterChain.class);
+
+        filter.filter(exchange, chain).block();
+
+        assertEquals(org.springframework.http.HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
+        org.mockito.Mockito.verifyNoInteractions(chain);
     }
 }
