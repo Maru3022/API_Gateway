@@ -48,6 +48,7 @@ spring:
                   args:
                     name: authCircuitBreaker
                     fallbackUri: forward:/fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: training-service
               uri: ${TRAINING_SERVICE_URI:lb://training-service}
               predicates:
@@ -61,6 +62,7 @@ spring:
                   args:
                     name: trainingCircuitBreaker
                     fallbackUri: forward:/fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: trains-service
               uri: ${TRAINS_SERVICE_URI:lb://trains-service}
               predicates:
@@ -74,6 +76,7 @@ spring:
                   args:
                     name: trainsCircuitBreaker
                     fallbackUri: forward:/fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: training-nutrition
               uri: ${NUTRITION_SERVICE_URI:lb://training-nutrition}
               predicates:
@@ -87,6 +90,7 @@ spring:
                   args:
                     name: nutritionCircuitBreaker
                     fallbackUri: forward:/fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: training-notification
               uri: ${NOTIFICATION_SERVICE_URI:lb://training-notification}
               predicates:
@@ -100,6 +104,7 @@ spring:
                   args:
                     name: notificationCircuitBreaker
                     fallbackUri: forward:/fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: recommendation-service
               uri: ${RECOMMENDATION_SERVICE_URI:lb://recommendation-service}
               predicates:
@@ -113,6 +118,7 @@ spring:
                   args:
                     name: recommendationCircuitBreaker
                     fallbackUri: forward:/fallback
+                    statusCodes: [500, 502, 503, 504]
             - id: saga-orchestrator
               uri: ${SAGA_SERVICE_URI:lb://saga-orchestrator}
               predicates:
@@ -126,6 +132,7 @@ spring:
                   args:
                     name: sagaCircuitBreaker
                     fallbackUri: forward:/fallback
+                    statusCodes: [500, 502, 503, 504]
 
 gateway:
   rate-limiter:
