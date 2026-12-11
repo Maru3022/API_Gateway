@@ -184,6 +184,7 @@ management:
 jwt:
   secret: ${JWT_SECRET}
   issuer: ${JWT_ISSUER:fitflow}
+  audience: ${JWT_AUDIENCE:fitflow-api}
   expiration: ${JWT_EXPIRATION:86400000}
 
 eureka:
