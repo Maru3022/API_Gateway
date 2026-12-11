@@ -50,7 +50,31 @@ jobs:
         with:
           fetch-depth: 0
       - name: Scan git history
-        run: docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:v8.30.0 detect --source=/repo --exit-code=1
+        shell: bash
+        run: |
+          set +e
+          docker run --rm \
+            --volume "${{ github.workspace }}:/repo:ro" \
+            --volume "${RUNNER_TEMP}:/reports" \
+            zricethezav/gitleaks:v8.30.0 detect \
+              --source=/repo \
+              --gitleaks-ignore-path=/repo/.gitleaksignore \
+              --redact=100 \
+              --report-format=json \
+              --report-path=/reports/gitleaks-report.json \
+              --exit-code=1
+          scan_status=$?
+          set -e
+
+          report="${RUNNER_TEMP}/gitleaks-report.json"
+          if [ -s "$report" ]; then
+            echo "Gitleaks findings (redacted metadata only):"
+            jq -c '[.[] | {RuleID, File, StartLine, EndLine, Commit, Fingerprint, Entropy, Description}]' "$report"
+            rm -f "$report"
+          else
+            echo "Gitleaks did not produce a JSON report."
+          fi
+          exit "$scan_status"
 
   vulnerability-scan:
     name: Trivy filesystem scan
