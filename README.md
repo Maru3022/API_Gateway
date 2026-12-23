@@ -1,183 +1,145 @@
+<div align="center">
+
 # 🌐 API Gateway
 
-Единая точка входа фитнес-платформы [FitFlow](https://github.com/Maru3022/project-hub). Реактивный Spring Cloud Gateway с JWT-аутентификацией, rate limiting на Redis, circuit breaker на каждый downstream-сервис и сквозной трассировкой запросов.
+**Единая защищённая точка входа в микросервисную платформу FitFlow**
 
-[![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)](.)
-[![Spring Cloud Gateway](https://img.shields.io/badge/Spring%20Cloud%20Gateway-Reactive-6DB33F?logo=spring)](.)
-[![Resilience4j](https://img.shields.io/badge/Resilience4j-Circuit%20Breaker-ff6b35)](.)
-[![Redis](https://img.shields.io/badge/Redis-Rate%20Limiting-DC382D?logo=redis)](.)
-[![JWT](https://img.shields.io/badge/Auth-JWT%20(HS256)-000000?logo=jsonwebtokens)](.)
-[![Kubernetes](https://img.shields.io/badge/Kubernetes-HPA%20%2F%20Ingress-326CE5?logo=kubernetes)](.)
+[![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)](https://openjdk.org/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0.10-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
+[![Spring Cloud](https://img.shields.io/badge/Spring%20Cloud-2025.1.5-6DB33F?logo=spring)](https://spring.io/projects/spring-cloud)
+[![Gateway](https://img.shields.io/badge/Spring%20Cloud%20Gateway-WebFlux-6DB33F?logo=spring)](https://spring.io/projects/spring-cloud-gateway)
+[![Redis](https://img.shields.io/badge/Redis-rate%20limiting-DC382D?logo=redis)](https://redis.io/)
+[![CI](https://github.com/Maru3022/API_Gateway/actions/workflows/main.yml/badge.svg?branch=security%2Fdisable-service-account-token)](https://github.com/Maru3022/API_Gateway/actions/workflows/main.yml)
+[![Security](https://github.com/Maru3022/API_Gateway/actions/workflows/security.yml/badge.svg?branch=security%2Fdisable-service-account-token)](https://github.com/Maru3022/API_Gateway/actions/workflows/security.yml)
+[![CodeQL](https://github.com/Maru3022/API_Gateway/actions/workflows/codeql.yml/badge.svg?branch=security%2Fdisable-service-account-token)](https://github.com/Maru3022/API_Gateway/actions/workflows/codeql.yml)
+
+[FitFlow overview](https://github.com/Maru3022/project-hub) · [Actions](https://github.com/Maru3022/API_Gateway/actions) · [Открытый PR](https://github.com/Maru3022/API_Gateway/pull/11)
+
+</div>
 
 ---
 
-## Что делает сервис
+## Навигация
 
-API Gateway — не «прокси для галочки», а полноценный edge-слой системы, на котором решены задачи, которые иначе пришлось бы дублировать в каждом из 6 бизнес-сервисов:
+- [Назначение](#-назначение)
+- [Маршруты](#-маршруты)
+- [Путь запроса](#-путь-запроса)
+- [Безопасность](#-безопасность)
+- [Отказоустойчивость и наблюдаемость](#-отказоустойчивость-и-наблюдаемость)
+- [Локальный запуск](#-локальный-запуск)
 
-- **Маршрутизация** запросов к сервисам по имени из Eureka (`lb://service-name`), без хардкода адресов;
-- **JWT-аутентификация на границе системы** — токен проверяется один раз на Gateway, а вниз по цепочке сервисы получают уже доверенный `X-User-Id`;
-- **Rate limiting** — token bucket на Redis, отдельный лимит на клиента;
-- **Circuit breaker на каждый маршрут** — отказ одного сервиса не валит всю систему, а отдаёт контролируемый fallback;
-- **Сквозная трассировка** — `X-Correlation-Id` генерируется (или подхватывается) на входе и прокидывается через все логи и downstream-запросы;
-- **Унифицированная обработка ошибок** — единый JSON-формат ошибки вместо «голого» стектрейса реактивного стека.
+## 🎯 Назначение
 
-## Маршрутизация
+API Gateway — edge-слой FitFlow. Он принимает HTTP-запросы, проверяет access token, применяет общие политики и маршрутизирует запросы к сервисам по Eureka service ID.
 
-| Маршрут | Сервис (Eureka) | Path Predicate |
+| Возможность | Реализация |
+|---|---|
+| Маршрутизация | Spring Cloud Gateway + Eureka LoadBalancer |
+| Аутентификация | Валидация JWT на границе системы |
+| Rate limiting | Redis token bucket |
+| Resilience | Circuit Breaker и TimeLimiter через Resilience4j |
+| Request context | Correlation ID и структурированные логи |
+| CORS | Явно конфигурируемый allowlist origins |
+| Diagnostics | Actuator, Prometheus и tracing |
+
+## 🗺️ Маршруты
+
+| Внешний путь | Сервис в Eureka | Назначение |
 |---|---|---|
-| `/api/users/**` | `trains-service` | `StripPrefix=1` |
-| `/api/cabinets/**` | `training-service` | `StripPrefix=1` |
-| `/api/nutrition/**` | `training-nutrition` | `StripPrefix=1` |
-| `/api/notifications/**` | `training-notification` | `StripPrefix=1` |
-| `/api/recommendations/**` | `recommendation-service` | `StripPrefix=1` |
-| `/api/saga/**` | `saga-orchestrator` | `StripPrefix=1` |
+| **/api/users/** | trains-service | Пользовательские и тренировочные endpoints |
+| **/api/cabinets/** | training-service | Тренировочные кабинеты |
+| **/api/nutrition/** | training-nutrition | Питание и дневник |
+| **/api/notifications/** | training-notification | Уведомления |
+| **/api/recommendations/** | recommendation-service | Лента и рекомендации |
+| **/api/saga/** | saga-orchestrator | Распределённые операции |
 
-Каждый маршрут оборачивается одним и тем же набором фильтров — **rate limiter + circuit breaker** — конфигурация декларативная (`application.yml`), без копипасты Java-кода на каждый сервис.
+Маршруты используют discovery-based адресацию. Не добавляйте прямые адреса внутренних сервисов в качестве постоянной замены Eureka без явной причины и тестов.
 
-## Цепочка фильтров запроса
+## 🔄 Путь запроса
 
-```
-Клиент
-  │
-  ▼
-GlobalCorrelationIdFilter      — генерирует/подхватывает X-Correlation-Id (ORDER: HIGHEST_PRECEDENCE)
-  │
-  ▼
-GlobalLoggingFilter            — структурированный лог: method, path, correlationId, status, durationMs
-  │
-  ▼
-JwtAuthenticationFilter        — если есть Bearer-токен: валидирует подпись/срок, кладёт username в X-User-Id;
-  │                               невалидный токен → 401 без похода в downstream
-  ▼
-RequestRateLimiter (Redis)     — token bucket по ключу клиента, 429 при превышении лимита
-  │
-  ▼
-CircuitBreaker (Resilience4j)  — при открытой цепи или таймауте → forward:/fallback
-  │
-  ▼
-lb://<service-name>            — балансировка нагрузки между инстансами через Eureka
-```
+~~~mermaid
+flowchart TD
+    Client[Client] --> Correlation[Correlation ID filter]
+    Correlation --> Logging[Structured logging]
+    Logging --> JWT[JWT validation]
+    JWT -->|valid / allowed| RateLimit[Redis rate limiter]
+    JWT -->|invalid| Unauthorized[401 Unauthorized]
+    RateLimit -->|allowed| CB[Circuit breaker]
+    RateLimit -->|exceeded| TooMany[429 Too Many Requests]
+    CB --> Discovery[Eureka + LoadBalancer]
+    Discovery --> Service[Downstream service]
+    CB -->|open / timeout| Fallback[Controlled fallback]
+~~~
 
-При любой необработанной ошибке в реактивном пайплайне `GlobalErrorWebExceptionHandler` (`@Order(-2)`) гарантирует, что клиент получит структурированный JSON (`timestamp`, `path`, `status`, `error`, `requestId`), а не сырой стектрейс.
+Фильтры дают единый путь обработки запросов. Детали порядка и условий включения фильтров задаются в исходном коде и конфигурации Gateway.
 
-## Безопасность
+## 🔐 Безопасность
 
-- **JWT (HS256)** — подпись и валидация через `io.jsonwebtoken` (JJWT), секрет и время жизни токена конфигурируются через переменные окружения (`JWT_SECRET`, `JWT_EXPIRATION`);
-- Gateway **не выпускает** токены — только проверяет подпись и срок действия, аутентификация пользователя — задача отдельного сервиса; здесь реализован чисто **resource server**-сценарий на границе системы;
-- успешно прошедший проверку запрос получает заголовок `X-User-Id` — downstream-сервисы могут доверять личности пользователя без повторной валидации токена;
-- CORS настроен явно на уровне Spring Security и Gateway globalcors (allowed origins/methods/headers, `allowCredentials`).
+- Gateway проверяет подпись и срок действия JWT; он не является сервисом выпуска пользовательских токенов.
+- Невалидный или просроченный Bearer token должен отклоняться до вызова downstream-сервиса.
+- CORS origins задаются allowlist-конфигурацией. Для runtime-интеграции используется **GATEWAY_CORS_ALLOWED_ORIGINS**.
+- Внутренние сервисы не следует публиковать напрямую в интернет: gateway trust boundary должен сохраняться.
+- Секреты передаются через окружение/secret store и не хранятся в репозитории.
 
-## Отказоустойчивость
+## 🛡️ Отказоустойчивость и наблюдаемость
 
-Резилиенс настроен per-route через Resilience4j (`trainsCircuitBreaker`, `trainingCircuitBreaker`, `nutritionCircuitBreaker`, `notificationCircuitBreaker`, `recommendationCircuitBreaker`, `sagaCircuitBreaker`):
-
-| Параметр | Значение |
+| Механизм | Поведение |
 |---|---|
-| Sliding window | 10 вызовов |
-| Минимум вызовов для расчёта | 5 |
-| Порог открытия (failure rate) | 50% |
-| Время в открытом состоянии | 10 секунд |
-| Half-open: пробных вызовов | 3 |
-| Timeout на вызов (TimeLimiter) | 5 секунд |
+| Circuit Breaker | Изолирует отказавший downstream-сервис |
+| TimeLimiter | Ограничивает ожидание ответа |
+| Redis rate limiter | Защищает сервисы от чрезмерной частоты запросов |
+| Correlation ID | Позволяет связать gateway-лог с downstream-событиями |
+| Prometheus | Экспорт метрик приложения |
+| Actuator | Health и diagnostics endpoints |
 
-При открытой цепи запрос форвардится на `/fallback`, который отвечает `503` с тем же `correlationId` — клиент получает предсказуемый ответ, а не зависший запрос или 500-ю с трассировкой.
+Типовые endpoints при локальном запуске:
 
-## Rate Limiting
+- **http://localhost:8075/actuator/health**
+- **http://localhost:8075/actuator/prometheus**
+- **http://localhost:8075/actuator/gateway/routes**
 
-`RedisRateLimiter` (Spring Cloud Gateway) с настраиваемыми `replenish-rate` / `burst-capacity` (`RATE_LIMITER_REPLENISH_RATE`, `RATE_LIMITER_BURST_CAPACITY`). Ключ для лимитирования сейчас — IP клиента (`userKeyResolver`), что легко переключить на `X-User-Id` после JWT-фильтра без изменения остальной конфигурации.
+Доступность отдельных actuator routes зависит от текущей security-конфигурации.
 
-## Observability
+## 🚀 Локальный запуск
 
-| Что | Как |
-|---|---|
-| Метрики | `/actuator/prometheus`, `/actuator/gateway` (состояние маршрутов) |
-| Distributed tracing | Micrometer Tracing + Zipkin/Brave, `tracing.sampling.probability=1.0` |
-| Логи | JSON-формат через `logstash-logback-encoder`, с `traceId`/`spanId` в каждой строке |
-| Дашборды | Prometheus + Grafana через `monitoring/docker-compose.monitoring.yml`, готовый дашборд `gateway-dashboard.json` |
-| Health | `/actuator/health` с включёнными readiness/liveness probes для Kubernetes |
+**Требования:** JDK 21, Maven Wrapper, Redis и работающий Eureka Server. Downstream-сервисы должны быть зарегистрированы в Eureka для сквозной маршрутизации.
 
-## Kubernetes
+~~~bash
+git clone https://github.com/Maru3022/API_Gateway.git
+cd API_Gateway
 
-Манифесты в `k8s/`:
+# Собрать и протестировать
+./mvnw clean verify
 
-| Файл | Назначение |
-|---|---|
-| `namespace.yaml` | изолированный namespace `fitness-platform` |
-| `configmap.yaml` | конфигурация без пересборки образа |
-| `deployment.yaml` | Deployment с readiness/liveness-пробами |
-| `service.yaml` | ClusterIP-сервис |
-| `ingress.yaml` | внешний вход в кластер |
-| `hpa.yaml` | автомасштабирование 2→8 реплик по CPU (70%) и памяти (75%) |
-| `kustomization.yaml` | сборка манифестов через Kustomize |
+# Запустить
+./mvnw spring-boot:run
+~~~
 
-## Технологический стек
+Основные настройки подключения:
 
-| Категория | Технологии |
-|---|---|
-| Язык / Framework | Java 21, Spring Boot 3.x, Spring Cloud Gateway (reactive, WebFlux) |
-| Service Discovery | Netflix Eureka Client + Gateway discovery locator |
-| Безопасность | Spring Security (WebFlux), JJWT (HS256) |
-| Отказоустойчивость | Resilience4j (Circuit Breaker + TimeLimiter) |
-| Rate Limiting | Spring Cloud Gateway RedisRateLimiter, Reactive Redis |
-| Observability | Micrometer + Prometheus, Micrometer Tracing + Zipkin/Brave, Logstash JSON логи |
-| CI/CD | GitHub Actions с security gates, публикация образа |
-| Контейнеризация | Docker, Kubernetes (Deployment/Service/Ingress/HPA/ConfigMap), Kustomize |
+<details>
+<summary><strong>Минимальные локальные параметры</strong></summary>
 
-## Локальный запуск
+~~~dotenv
+EUREKA_SERVER_URL=http://localhost:8761/eureka/
+JWT_SECRET=generate-a-local-random-secret
+REDIS_HOST=localhost
+~~~
 
-### Предварительно нужны
-- Java 21, Maven (или `./mvnw`)
-- Redis (для rate limiting)
-- Eureka Server, доступный по `EUREKA_SERVER_URL`
-- Запущенные downstream-сервисы, зарегистрированные в Eureka под именами из таблицы маршрутов
+Точные ключи и значения по умолчанию проверяйте в application configuration. Для локального тестирования используйте отдельный секрет достаточной длины; не копируйте production credentials.
 
-### Запуск
+</details>
 
-```bash
-export EUREKA_SERVER_URL=http://localhost:8761/eureka/
-export JWT_SECRET=your-secret-key-must-be-at-least-256-bits-long-for-hs256-algorithm
-export REDIS_HOST=localhost
+## 🔗 Связанные репозитории
 
-./mvnw clean package -DskipTests
-java -jar target/API_Gateway-0.0.1-SNAPSHOT.jar
-```
-
-Сервис поднимается на порту **8075**.
-
-| Что | Где |
-|---|---|
-| Health | `http://localhost:8075/actuator/health` |
-| Prometheus | `http://localhost:8075/actuator/prometheus` |
-| Состояние маршрутов | `http://localhost:8075/actuator/gateway/routes` |
-
-### Monitoring stack (Prometheus + Grafana)
-
-```bash
-docker compose -f monitoring/docker-compose.monitoring.yml up -d
-```
-
-Grafana — `http://localhost:3000`, готовый дашборд Gateway уже провижинится автоматически.
-
-### Kubernetes
-
-```bash
-kubectl apply -f k8s/namespace.yaml
-kubectl apply -f k8s/configmap.yaml
-kubectl apply -f k8s/deployment.yaml
-kubectl apply -f k8s/service.yaml
-kubectl apply -f k8s/hpa.yaml
-kubectl apply -f k8s/ingress.yaml
-```
-
-## Связанные репозитории
-
-Часть микросервисной платформы [FitFlow](https://github.com/Maru3022/project-hub):
-
-- [Eureka Server](https://github.com/Maru3022/Eureka-server)
-- [Saga Orchestrator](https://github.com/Maru3022/Saga-Orchestrator)
+- [Eureka Server](https://github.com/Maru3022/Eureka-server) — discovery registry.
+- [Saga Orchestrator](https://github.com/Maru3022/Saga-Orchestrator) — координация распределённых операций.
 - [Training Service](https://github.com/Maru3022/Training-Servive)
 - [Trains Service](https://github.com/Maru3022/Trains-Service)
 - [Nutrition Service](https://github.com/Maru3022/Training-Nutrition)
 - [Notification Service](https://github.com/Maru3022/Training_Notification)
 - [Recommendation Service](https://github.com/Maru3022/Recommendation-Service)
+
+---
+
+<sub>FitFlow API Gateway · Spring Cloud Gateway · JWT · Redis · Resilience4j · Eureka</sub>
