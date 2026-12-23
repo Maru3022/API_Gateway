@@ -35,12 +35,13 @@ API Gateway принимает внешние HTTP-запросы, провер�
 
 | Внешний path | Eureka service | Назначение |
 |---|---|---|
-| /api/users/** | trains-service | Пользовательские и тренировочные маршруты |
-| /api/cabinets/** | training-service | Кабинеты и тренировочный каталог |
-| /api/nutrition/** | training-nutrition | Питание |
-| /api/notifications/** | training-notification | Уведомления |
-| /api/recommendations/** | recommendation-service | Лента и рекомендации |
-| /api/saga/** | saga-orchestrator | Управление Saga |
+| `/api/v1/auth/**` | training-service | Регистрация, вход и обновление токена |
+| `/api/v1/users/**`, `/api/v1/trainings/**`, `/api/v1/exercises/**` | training-service | Профиль, тренировки и каталог упражнений |
+| `/api/v1/plans/**`, `/api/v1/progress/**`, `/api/v1/stats/**`, `/api/v1/calculator/**` | trains-service | Планы, логи подходов, статистика и 1RM |
+| `/api/v1/tips/**`, `/api/v1/advice/**`, `/api/v1/meal-logs/**`, `/api/v1/training/**`, `/api/v1/admin/tips/**` | training-nutrition | Дневник питания, советы и nutrition API |
+| `/api/v1/notifications/**` | training-notification | Уведомления |
+| `/api/v1/feed/**`, `/api/v1/posts/**`, `/api/v1/social/**`, `/api/v1/search/**`, `/api/v1/media/**` | recommendation-service | Лента, публикации, социальный граф, поиск и медиа |
+| `/api/v1/sagas/**` | saga-orchestrator | Управление распределёнными процессами |
 
 Маршруты используют service discovery и балансировку по имени сервиса, а не фиксированные адреса контейнеров. Для каждой группы маршрутов применяются настроенные фильтры и circuit breaker.
 
