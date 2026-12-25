@@ -63,12 +63,14 @@ class OtelPropagationIntegrationTest {
     private static final AtomicBoolean trainingRegistered = new AtomicBoolean(true);
     private static final AtomicInteger gatewayRegistrationAttempts = new AtomicInteger();
     private static final AtomicInteger successfulGatewayRegistrations = new AtomicInteger();
+    private static final AtomicReference<String> registeredApplication = new AtomicReference<>();
     private static final HttpServer downstream = startDownstream("instance-a");
     private static final HttpServer secondDownstream = startDownstream("instance-b");
     private static final HttpServer eureka = startServer(exchange -> {
         if ("POST".equals(exchange.getRequestMethod())
                 && exchange.getRequestURI().getPath().matches("/eureka/apps/[^/]+")) {
             gatewayRegistrationAttempts.incrementAndGet();
+            registeredApplication.set(exchange.getRequestURI().getPath().substring("/eureka/apps/".length()));
             if (eurekaAvailable.get()) {
                 successfulGatewayRegistrations.incrementAndGet();
                 exchange.sendResponseHeaders(204, -1);
@@ -142,6 +144,7 @@ class OtelPropagationIntegrationTest {
         }
         assertTrue(successfulGatewayRegistrations.get() > 0,
                 "Gateway did not register after Eureka recovered");
+        assertEquals("api-gateway", registeredApplication.get());
     }
 
     private HttpResponse<String> sendTrainingRequest() throws Exception {
