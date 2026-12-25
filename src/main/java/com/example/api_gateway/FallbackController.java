@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
+import java.util.LinkedHashMap;
 
 @RestController
 public class FallbackController {
@@ -24,10 +25,12 @@ public class FallbackController {
     @GetMapping("/fallback")
     public ResponseEntity<Map<String, Object>> fallback(ServerHttpRequest request) {
         String correlationId = request.getHeaders().getFirst(GlobalCorrelationIdFilter.CORRELATION_ID_HEADER);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put(errorKey, errorMessage);
+        if (correlationId != null && !correlationId.isBlank()) {
+            body.put(correlationIdKey, correlationId);
+        }
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body(Map.of(
-                        errorKey, errorMessage,
-                        correlationIdKey, correlationId
-                ));
+                .body(body);
     }
 }

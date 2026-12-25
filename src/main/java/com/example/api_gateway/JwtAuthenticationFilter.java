@@ -35,6 +35,25 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
+        if (path.equals("/actuator/env")
+                || path.startsWith("/actuator/env/")
+                || path.equals("/actuator/heapdump")
+                || path.equals("/actuator/configprops")
+                || path.equals("/actuator/mappings")
+                || path.equals("/actuator/beans")
+                || path.equals("/actuator/conditions")
+                || path.equals("/actuator/threaddump")
+                || path.equals("/actuator/loggers")
+                || path.startsWith("/actuator/loggers/")
+                || path.equals("/actuator/caches")
+                || path.equals("/actuator/scheduledtasks")
+                || path.equals("/actuator/shutdown")
+                || path.equals("/actuator/liquibase")
+                || path.equals("/actuator/flyway")
+                || path.equals("/actuator/integrationgraph")) {
+            exchange.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
+            return exchange.getResponse().setComplete();
+        }
         if (HttpMethod.OPTIONS.equals(exchange.getRequest().getMethod())
                 || path.startsWith("/api/v1/auth/")
                 || (HttpMethod.GET.equals(exchange.getRequest().getMethod())
