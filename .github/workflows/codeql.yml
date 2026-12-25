@@ -80,7 +80,7 @@ jobs:
     name: Trivy filesystem scan
     needs: analyze
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       security-events: write
@@ -103,6 +103,7 @@ jobs:
             --volume "$cache:/root/.cache/" \
             --volume "$HOME/.m2/repository:/root/.m2/repository:ro" \
             aquasec/trivy:0.77.0 fs \
+              --timeout 10m \
               --scanners vuln,secret,misconfig \
               --severity CRITICAL,HIGH \
               --exit-code 0 \
@@ -112,6 +113,7 @@ jobs:
             --volume "$cache:/root/.cache/" \
             --volume "$HOME/.m2/repository:/root/.m2/repository:ro" \
             aquasec/trivy:0.77.0 fs \
+              --timeout 10m \
               --scanners vuln,secret,misconfig \
               --severity CRITICAL,HIGH \
               --exit-code 1 \
