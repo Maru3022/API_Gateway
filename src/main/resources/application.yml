@@ -10,121 +10,140 @@ spring:
       port: ${REDIS_PORT:6379}
   cloud:
     gateway:
-      discovery:
-        locator:
-          enabled: true
-      globalcors:
-        corsConfigurations:
-          '[/**]':
-            allowedOrigins:
-              - "http://localhost:3000"
-              - "http://localhost:5173"
-              - "http://localhost:8080"
-            allowedMethods:
-              - GET
-              - POST
-              - PUT
-              - PATCH
-              - DELETE
-              - OPTIONS
-            allowedHeaders: "*"
-            allowCredentials: true
-            maxAge: 3600
-      routes:
-        - id: auth-service
-          uri: ${TRAINING_SERVICE_URI:lb://training-service}
-          predicates:
-            - Path=/api/v1/auth/**
-          filters:
-            - name: CircuitBreaker
-              args:
-                name: authCircuitBreaker
-                fallbackUri: forward:/fallback
-        - id: training-service
-          uri: ${TRAINING_SERVICE_URI:lb://training-service}
-          predicates:
-            - Path=/api/v1/users/**,/api/v1/trainings/**,/api/v1/exercises/**
-          filters:
-            - name: RequestRateLimiter
-              args:
-                key-resolver: "#{@userKeyResolver}"
-                rate-limiter: "#{@redisRateLimiter}"
-            - name: CircuitBreaker
-              args:
-                name: trainingCircuitBreaker
-                fallbackUri: forward:/fallback
-        - id: trains-service
-          uri: ${TRAINS_SERVICE_URI:lb://trains-service}
-          predicates:
-            - Path=/api/v1/plans/**,/api/v1/progress/**,/api/v1/stats/**,/api/v1/calculator/**
-          filters:
-            - name: RequestRateLimiter
-              args:
-                key-resolver: "#{@userKeyResolver}"
-                rate-limiter: "#{@redisRateLimiter}"
-            - name: CircuitBreaker
-              args:
-                name: trainsCircuitBreaker
-                fallbackUri: forward:/fallback
-        - id: training-nutrition
-          uri: ${NUTRITION_SERVICE_URI:lb://training-nutrition}
-          predicates:
-            - Path=/api/v1/tips/**,/api/v1/advice/**,/api/v1/meal-logs/**,/api/v1/training/**,/api/v1/admin/tips/**
-          filters:
-            - name: RequestRateLimiter
-              args:
-                key-resolver: "#{@userKeyResolver}"
-                rate-limiter: "#{@redisRateLimiter}"
-            - name: CircuitBreaker
-              args:
-                name: nutritionCircuitBreaker
-                fallbackUri: forward:/fallback
-        - id: training-notification
-          uri: ${NOTIFICATION_SERVICE_URI:lb://training-notification}
-          predicates:
-            - Path=/api/v1/notifications/**
-          filters:
-            - name: RequestRateLimiter
-              args:
-                key-resolver: "#{@userKeyResolver}"
-                rate-limiter: "#{@redisRateLimiter}"
-            - name: CircuitBreaker
-              args:
-                name: notificationCircuitBreaker
-                fallbackUri: forward:/fallback
-        - id: recommendation-service
-          uri: ${RECOMMENDATION_SERVICE_URI:lb://recommendation-service}
-          predicates:
-            - Path=/api/v1/feed/**,/api/v1/posts/**,/api/v1/social/**,/api/v1/search/**,/api/v1/media/**
-          filters:
-            - name: RequestRateLimiter
-              args:
-                key-resolver: "#{@userKeyResolver}"
-                rate-limiter: "#{@redisRateLimiter}"
-            - name: CircuitBreaker
-              args:
-                name: recommendationCircuitBreaker
-                fallbackUri: forward:/fallback
-        - id: saga-orchestrator
-          uri: ${SAGA_SERVICE_URI:lb://saga-orchestrator}
-          predicates:
-            - Path=/api/v1/sagas/**
-          filters:
-            - name: RequestRateLimiter
-              args:
-                key-resolver: "#{@userKeyResolver}"
-                rate-limiter: "#{@redisRateLimiter}"
-            - name: CircuitBreaker
-              args:
-                name: sagaCircuitBreaker
-                fallbackUri: forward:/fallback
+      server:
+        webflux:
+          discovery:
+            locator:
+              enabled: true
+          observability:
+            enabled: true
+          globalcors:
+            corsConfigurations:
+              '[/**]':
+                allowedOrigins:
+                  - "http://localhost:3000"
+                  - "http://localhost:5173"
+                  - "http://localhost:8080"
+                allowedMethods:
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - OPTIONS
+                allowedHeaders: "*"
+                allowCredentials: true
+                maxAge: 3600
+          routes:
+            - id: auth-service
+              uri: ${TRAINING_SERVICE_URI:lb://training-service}
+              predicates:
+                - Path=/api/v1/auth/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@userKeyResolver}"
+                    rate-limiter: "#{@authRedisRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: authCircuitBreaker
+                    fallbackUri: forward:/fallback
+                    statusCodes: [500, 502, 503, 504]
+            - id: training-service
+              uri: ${TRAINING_SERVICE_URI:lb://training-service}
+              predicates:
+                - Path=/api/v1/users/**,/api/v1/trainings/**,/api/v1/exercises/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@userKeyResolver}"
+                    rate-limiter: "#{@redisRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: trainingCircuitBreaker
+                    fallbackUri: forward:/fallback
+                    statusCodes: [500, 502, 503, 504]
+            - id: trains-service
+              uri: ${TRAINS_SERVICE_URI:lb://trains-service}
+              predicates:
+                - Path=/api/v1/plans/**,/api/v1/progress/**,/api/v1/stats/**,/api/v1/calculator/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@userKeyResolver}"
+                    rate-limiter: "#{@redisRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: trainsCircuitBreaker
+                    fallbackUri: forward:/fallback
+                    statusCodes: [500, 502, 503, 504]
+            - id: training-nutrition
+              uri: ${NUTRITION_SERVICE_URI:lb://training-nutrition}
+              predicates:
+                - Path=/api/v1/tips/**,/api/v1/advice/**,/api/v1/meal-logs/**,/api/v1/training/**,/api/v1/admin/tips/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@userKeyResolver}"
+                    rate-limiter: "#{@redisRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: nutritionCircuitBreaker
+                    fallbackUri: forward:/fallback
+                    statusCodes: [500, 502, 503, 504]
+            - id: training-notification
+              uri: ${NOTIFICATION_SERVICE_URI:lb://training-notification}
+              predicates:
+                - Path=/api/v1/notifications/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@userKeyResolver}"
+                    rate-limiter: "#{@redisRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: notificationCircuitBreaker
+                    fallbackUri: forward:/fallback
+                    statusCodes: [500, 502, 503, 504]
+            - id: recommendation-service
+              uri: ${RECOMMENDATION_SERVICE_URI:lb://recommendation-service}
+              predicates:
+                - Path=/api/v1/feed/**,/api/v1/posts/**,/api/v1/social/**,/api/v1/search/**,/api/v1/media/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@userKeyResolver}"
+                    rate-limiter: "#{@redisRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: recommendationCircuitBreaker
+                    fallbackUri: forward:/fallback
+                    statusCodes: [500, 502, 503, 504]
+            - id: saga-orchestrator
+              uri: ${SAGA_SERVICE_URI:lb://saga-orchestrator}
+              predicates:
+                - Path=/api/v1/sagas/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@userKeyResolver}"
+                    rate-limiter: "#{@redisRateLimiter}"
+                - name: CircuitBreaker
+                  args:
+                    name: sagaCircuitBreaker
+                    fallbackUri: forward:/fallback
+                    statusCodes: [500, 502, 503, 504]
 
 gateway:
   rate-limiter:
     replenish-rate: ${RATE_LIMITER_REPLENISH_RATE:10}
     burst-capacity: ${RATE_LIMITER_BURST_CAPACITY:20}
+  auth-rate-limiter:
+    replenish-rate: ${AUTH_RATE_LIMITER_REPLENISH_RATE:2}
+    burst-capacity: ${AUTH_RATE_LIMITER_BURST_CAPACITY:5}
   jwt:
     user-id-header: ${JWT_USER_ID_HEADER:X-User-Id}
+  timeout: ${GATEWAY_TIMEOUT_MS:5000}
 
   fallback:
     error-message: ${FALLBACK_ERROR_MESSAGE:Service temporarily unavailable}
@@ -156,12 +175,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health, info, prometheus, metrics, gateway
+        include: health,prometheus
   endpoint:
     prometheus:
       enabled: true
     health:
-      show-details: always
+      show-details: never
+      show-components: never
       probes:
         enabled: true
   metrics:
@@ -174,15 +194,27 @@ management:
         http.server.requests: 0.5, 0.9, 0.95, 0.99
   tracing:
     sampling:
-      probability: 1.0
+      probability: ${MANAGEMENT_TRACING_SAMPLING_PROBABILITY:0.1}
+    export:
+      otlp:
+        enabled: ${MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED:false}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+          transport: http
+          timeout: 10s
 
 jwt:
   secret: ${JWT_SECRET}
   expiration: ${JWT_EXPIRATION:86400000}
+  issuer: ${JWT_ISSUER:fitflow}
+  audience: ${JWT_ACCESS_AUDIENCE:fitflow-api}
 
 eureka:
   client:
-    register-with-eureka: false
+    register-with-eureka: true
     fetch-registry: true
     service-url:
       defaultZone: ${EUREKA_SERVER_URL:http://eureka-server:8761/eureka/}
@@ -191,4 +223,4 @@ eureka:
 
 logging:
   pattern:
-    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-},%X{correlationId:-}]"

@@ -1,0 +1,8 @@
+jwt.secret=test-only-key-with-at-least-32-bytes-long-secret
+internal.gateway.secret=test-only-internal-gateway-secret
+gateway.timeout=5000
+gateway.rate-limiter.replenish-rate=10
+gateway.rate-limiter.burst-capacity=20
+spring.cloud.gateway.discovery.locator.enabled=false
+spring.cloud.gateway.routes=[]
+resilience4j.circuitbreaker.instances.default.register-health-indicator=false
