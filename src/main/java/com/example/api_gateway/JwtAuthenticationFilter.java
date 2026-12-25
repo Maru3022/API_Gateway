@@ -12,8 +12,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
+import java.nio.charset.StandardCharsets;
+import jakarta.annotation.PostConstruct;
+
 @Component
 public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
+
+    public static final String VERIFIED_USER_ATTRIBUTE = JwtAuthenticationFilter.class.getName() + ".verifiedUser";
 
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String BEARER_PREFIX = "Bearer ";
@@ -32,25 +37,18 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         this.jwtUtil = jwtUtil;
     }
 
+    @PostConstruct
+    void validateGatewaySecret() {
+        if (gatewaySecret == null || gatewaySecret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("INTERNAL_GATEWAY_SECRET must contain at least 32 bytes");
+        }
+    }
+
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        exchange.getAttributes().remove(VERIFIED_USER_ATTRIBUTE);
         String path = exchange.getRequest().getURI().getPath();
-        if (path.equals("/actuator/env")
-                || path.startsWith("/actuator/env/")
-                || path.equals("/actuator/heapdump")
-                || path.equals("/actuator/configprops")
-                || path.equals("/actuator/mappings")
-                || path.equals("/actuator/beans")
-                || path.equals("/actuator/conditions")
-                || path.equals("/actuator/threaddump")
-                || path.equals("/actuator/loggers")
-                || path.startsWith("/actuator/loggers/")
-                || path.equals("/actuator/caches")
-                || path.equals("/actuator/scheduledtasks")
-                || path.equals("/actuator/shutdown")
-                || path.equals("/actuator/liquibase")
-                || path.equals("/actuator/flyway")
-                || path.equals("/actuator/integrationgraph")) {
+        if (path.startsWith("/actuator/") && !isPublicHealthProbe(exchange)) {
             exchange.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
             return exchange.getResponse().setComplete();
         }
@@ -58,9 +56,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                 || path.startsWith("/api/v1/auth/")
                 || (HttpMethod.GET.equals(exchange.getRequest().getMethod())
                     && path.matches("/api/v1/users/[0-9a-fA-F-]+/avatar"))
-                || (HttpMethod.GET.equals(exchange.getRequest().getMethod())
-                    && path.startsWith("/api/v1/media/"))
-                || path.startsWith("/actuator/")) {
+                || isPublicHealthProbe(exchange)) {
             return chain.filter(withoutIdentityHeaders(exchange));
         }
 
@@ -93,13 +89,27 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                                                 headers.set(INTERNAL_GATEWAY_SECRET_HEADER, gatewaySecret);
                                             })
                                             .build();
-                                    return chain.filter(exchange.mutate().request(mutatedRequest).build());
+                                    ServerWebExchange authenticatedExchange = exchange.mutate()
+                                            .request(mutatedRequest)
+                                            .build();
+                                    authenticatedExchange.getAttributes().put(VERIFIED_USER_ATTRIBUTE, identity.getT1());
+                                    return chain.filter(authenticatedExchange);
                                 });
                     } else {
                         exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
                         return exchange.getResponse().setComplete();
                     }
                 });
+    }
+
+    private boolean isPublicHealthProbe(ServerWebExchange exchange) {
+        if (!HttpMethod.GET.equals(exchange.getRequest().getMethod())) {
+            return false;
+        }
+        String path = exchange.getRequest().getURI().getPath();
+        return "/actuator/health".equals(path)
+                || "/actuator/health/liveness".equals(path)
+                || "/actuator/health/readiness".equals(path);
     }
 
     private ServerWebExchange withoutIdentityHeaders(ServerWebExchange exchange) {

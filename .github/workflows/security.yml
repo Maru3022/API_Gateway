@@ -1,0 +1,111 @@
+name: Security
+
+on:
+  pull_request:
+    branches: [main, security/k8s-pod-hardening, fix/block5-actuator-denial-clean]
+  push:
+    branches: [security/disable-service-account-token]
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  secret-scan:
+    name: Gitleaks secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - name: Scan git history
+        run: docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:v8.30.0 detect --source=/repo --log-opts=HEAD --exit-code=1
+
+  vulnerability-scan:
+    name: Trivy filesystem and configuration scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Set up Java and restore Maven dependency cache
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Resolve Maven dependencies for Trivy analysis
+        run: mvn -B -ntp -Dmaven.wagon.http.retryHandler.count=5 -DskipTests dependency:go-offline
+      - name: Scan source, dependencies, secrets, and configuration
+        shell: bash
+        run: |
+          set +e
+          docker run --rm -v "${{ github.workspace }}:/repo" -v "$HOME/.m2:/root/.m2:ro" aquasec/trivy:0.77.0 fs \
+            --scanners vuln,secret,misconfig --severity CRITICAL,HIGH --exit-code 1 \
+            --format json --output /repo/trivy-results.json /repo
+          scan_status=$?
+          set -e
+          if [ -s trivy-results.json ]; then
+            jq -r '.Results[]? | .Target as $target | .Vulnerabilities[]? | ["VULN", .VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "no-fixed-version"), .Severity, $target] | @tsv' trivy-results.json | sed 's/^/Trivy finding: /'
+            jq -r '.Results[]? | .Target as $target | .Misconfigurations[]? | ["MISCONFIG", .ID, .Title, .Severity, $target, (.CauseMetadata.StartLine // 0)] | @tsv' trivy-results.json | sed 's/^/Trivy finding: /'
+            jq -r '.Results[]? | .Target as $target | .Secrets[]? | ["SECRET", .RuleID, .Title, .Severity, $target, (.StartLine // 0)] | @tsv' trivy-results.json | sed 's/^/Trivy finding: /'
+          fi
+          exit "$scan_status"
+      - name: Upload redacted Trivy report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-redacted-report-${{ github.run_id }}
+          path: trivy-results.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  image-scan:
+    name: Trivy container image scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Package application for production image
+        run: mvn -B -ntp -DskipTests package
+      - name: Build production Docker image
+        run: docker build --pull --tag api-gateway:security-scan .
+      - name: Scan image for HIGH and CRITICAL vulnerabilities
+        shell: bash
+        run: |
+          set +e
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$RUNNER_TEMP:/output" \
+            aquasec/trivy:0.77.0 image --scanners vuln --severity CRITICAL,HIGH --exit-code 1 \
+            --format json --output /output/trivy-image-report.json api-gateway:security-scan
+          scan_status=$?
+          set -e
+          if [ -s "$RUNNER_TEMP/trivy-image-report.json" ]; then
+            jq -r '.Results[]? | .Target as $target | .Vulnerabilities[]? | [.VulnerabilityID, .PkgName, .InstalledVersion, (.FixedVersion // "no-fixed-version"), .Severity, $target] | @tsv' "$RUNNER_TEMP/trivy-image-report.json" | sed 's/^/Image finding: /'
+          fi
+          exit "$scan_status"
+      - name: Upload redacted image scan report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: trivy-image-report-${{ github.run_id }}
+          path: ${{ runner.temp }}/trivy-image-report.json
+          if-no-files-found: ignore
+          retention-days: 7
