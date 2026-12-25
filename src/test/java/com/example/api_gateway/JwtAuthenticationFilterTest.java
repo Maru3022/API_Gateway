@@ -82,7 +82,7 @@ class JwtAuthenticationFilterTest {
         var jwt = new JwtUtil();
         ReflectionTestUtils.setField(jwt, "secret", "test-only-key-with-at-least-32-bytes-long");
         String header = java.util.Base64.getUrlEncoder().withoutPadding()
-                .encodeToString("{\\"alg\\":\\"RSA-OAEP\\",\\"enc\\":\\"A256GCM\\",\\"zip\\":\\"DEF\\"}"
+                .encodeToString("{\"alg\":\"RSA-OAEP\",\"enc\":\"A256GCM\",\"zip\":\"DEF\"}"
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         assertFalse(jwt.validateToken(header + "..AA.AA.AA").block());
     }
