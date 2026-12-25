@@ -123,6 +123,10 @@ spring:
               args:
                 name: sagaCircuitBreaker
                 fallbackUri: forward:/fallback
+      server:
+        webflux:
+          observability:
+            enabled: true
 
 gateway:
   rate-limiter:
