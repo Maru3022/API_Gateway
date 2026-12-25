@@ -37,6 +37,8 @@ spring:
                 allowedHeaders: "*"
                 allowCredentials: true
                 maxAge: 3600
+          observability:
+            enabled: true
           routes:
             - id: auth-service
               uri: ${TRAINING_SERVICE_URI:lb://training-service}
@@ -182,7 +184,13 @@ management:
         http.server.requests: 0.5, 0.9, 0.95, 0.99
   tracing:
     sampling:
-      probability: 1.0
+      probability: ${MANAGEMENT_TRACING_SAMPLING_PROBABILITY:0.1}
+  opentelemetry:
+    tracing:
+      export:
+        schedule-delay: ${OTEL_BSP_SCHEDULE_DELAY:5s}
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
 
 jwt:
   secret: ${JWT_SECRET}
