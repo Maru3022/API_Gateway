@@ -93,8 +93,6 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Build dependency graph from the warmed Maven cache
-        run: mvn -B -ntp -o -DskipTests package
       - name: Scan files and dependencies
         shell: bash
         run: |
