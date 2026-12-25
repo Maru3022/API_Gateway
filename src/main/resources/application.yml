@@ -3,7 +3,7 @@ server:
 
 spring:
   application:
-    name: API_Gateway
+    name: api-gateway
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -125,7 +125,9 @@ spring:
                   args:
                     name: sagaCircuitBreaker
                     fallbackUri: forward:/fallback
-    
+          observability:
+            enabled: true
+
 gateway:
   rate-limiter:
     replenish-rate: ${RATE_LIMITER_REPLENISH_RATE:10}
@@ -182,7 +184,12 @@ management:
         http.server.requests: 0.5, 0.9, 0.95, 0.99
   tracing:
     sampling:
-      probability: 1.0
+      probability: ${MANAGEMENT_TRACING_SAMPLING_PROBABILITY:0.1}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
 
 jwt:
   secret: ${JWT_SECRET}
@@ -190,12 +197,16 @@ jwt:
 
 eureka:
   client:
-    register-with-eureka: false
+    register-with-eureka: true
     fetch-registry: true
+    healthcheck:
+      enabled: true
     service-url:
       defaultZone: ${EUREKA_SERVER_URL:http://eureka-server:8761/eureka/}
   instance:
     prefer-ip-address: true
+    health-check-url-path: /actuator/health
+    status-page-url-path: /actuator/health
 
 logging:
   pattern:

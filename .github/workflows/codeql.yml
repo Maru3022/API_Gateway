@@ -102,7 +102,7 @@ jobs:
             --volume "${{ github.workspace }}:/repo" \
             --volume "$cache:/root/.cache/" \
             --volume "$HOME/.m2/repository:/root/.m2/repository:ro" \
-            aquasec/trivy:0.77.0 fs \
+            aquasec/trivy:0.77.0 fs --offline-scan \
               --timeout 10m \
               --scanners vuln,secret,misconfig \
               --severity CRITICAL,HIGH \
@@ -112,7 +112,7 @@ jobs:
             --volume "${{ github.workspace }}:/repo" \
             --volume "$cache:/root/.cache/" \
             --volume "$HOME/.m2/repository:/root/.m2/repository:ro" \
-            aquasec/trivy:0.77.0 fs \
+            aquasec/trivy:0.77.0 fs --offline-scan \
               --timeout 10m \
               --scanners vuln,secret,misconfig \
               --severity CRITICAL,HIGH \
