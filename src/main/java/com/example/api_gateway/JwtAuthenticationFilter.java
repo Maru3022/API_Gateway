@@ -4,7 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
-import io.jsonwebtoken.JwtException;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -62,7 +62,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                 .flatMap(valid -> {
                     if (valid) {
                         return Mono.zip(jwtUtil.extractUsername(token), jwtUtil.extractRole(token))
-                                .onErrorResume(JwtException.class, error -> Mono.empty())
+                                .onErrorResume(JwtUtil.InvalidTokenException.class, error -> Mono.empty())
                                 .switchIfEmpty(Mono.defer(() -> {
                                     exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
                                     return exchange.getResponse().setComplete().then(Mono.<reactor.util.function.Tuple2<String, String>>empty());

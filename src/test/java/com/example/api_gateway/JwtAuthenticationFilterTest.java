@@ -1,6 +1,12 @@
 package com.example.api_gateway;
 
 import org.junit.jupiter.api.Test;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
@@ -47,6 +53,54 @@ class JwtAuthenticationFilterTest {
         var jwt = new JwtUtil();
         ReflectionTestUtils.setField(jwt, "secret", "test-only-key-with-at-least-32-bytes-long");
         assertFalse(jwt.validateToken("not-a-jwt").block());
+    }
+
+
+    @Test
+    void acceptsTrainingServiceHmacAccessToken() throws Exception {
+        String secret = "test-only-key-with-at-least-32-bytes-long";
+        var jwt = new JwtUtil();
+        ReflectionTestUtils.setField(jwt, "secret", secret);
+
+        var claims = new JWTClaimsSet.Builder()
+                .subject("7f7b1db4-9832-42bc-9ac5-54e0dca7fd11")
+                .claim("username", "athlete")
+                .claim("role", "ATHLETE")
+                .claim("type", "access")
+                .expirationTime(new java.util.Date(System.currentTimeMillis() + 60_000))
+                .build();
+        var signed = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        signed.sign(new MACSigner(secret.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+        assertTrue(jwt.validateToken(signed.serialize()).block());
+        assertEquals("7f7b1db4-9832-42bc-9ac5-54e0dca7fd11", jwt.extractUsername(signed.serialize()).block());
+        assertEquals("ATHLETE", jwt.extractRole(signed.serialize()).block());
+    }
+
+    @Test
+    void rejectsEncryptedCompressedJwtWithoutAttemptingDecompression() {
+        var jwt = new JwtUtil();
+        ReflectionTestUtils.setField(jwt, "secret", "test-only-key-with-at-least-32-bytes-long");
+        String header = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"alg\":\"RSA-OAEP\",\"enc\":\"A256GCM\",\"zip\":\"DEF\"}"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertFalse(jwt.validateToken(header + "..AA.AA.AA").block());
+    }
+
+    @Test
+    void rejectsTokenWithInvalidHmacSignature() throws Exception {
+        String secret = "test-only-key-with-at-least-32-bytes-long";
+        var jwt = new JwtUtil();
+        ReflectionTestUtils.setField(jwt, "secret", secret);
+        var claims = new JWTClaimsSet.Builder()
+                .subject("athlete")
+                .claim("role", "ATHLETE")
+                .claim("type", "access")
+                .expirationTime(new java.util.Date(System.currentTimeMillis() + 60_000))
+                .build();
+        var signed = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        signed.sign(new MACSigner("a-different-key-with-at-least-32-bytes".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertFalse(jwt.validateToken(signed.serialize()).block());
     }
 
     @Test
