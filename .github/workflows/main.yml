@@ -61,8 +61,31 @@ jobs:
       - name: Validate Kubernetes manifests
         shell: bash
         run: |
+          set -euo pipefail
           kubectl kustomize k8s > rendered-k8s.yaml
-          ./kubeconform -strict -summary -ignore-missing-schemas rendered-k8s.yaml
+
+          # kubeconform downloads Kubernetes JSON schemas on demand. Retry only
+          # transient schema-network failures; actual manifest/schema errors remain fatal.
+          for attempt in 1 2 3; do
+            set +e
+            output="$(./kubeconform -strict -summary -ignore-missing-schemas rendered-k8s.yaml 2>&1)"
+            status=$?
+            set -e
+            printf '%s\\n' "$output"
+
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+
+            if [ "$attempt" -lt 3 ] &&
+              grep -Eqi 'failed downloading schema|giving up after [0-9]+ attempt|TLS handshake timeout|connection reset|temporary failure|i/o timeout|context deadline exceeded|unexpected EOF' <<< "$output"; then
+              echo "::warning::Temporary Kubernetes schema download failure; retrying kubeconform ($attempt/3)." >&2
+              sleep "$((attempt * 10))"
+              continue
+            fi
+
+            exit "$status"
+          done
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
