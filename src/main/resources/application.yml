@@ -15,6 +15,27 @@ spring:
           discovery:
             locator:
               enabled: false
+          default-filters:
+            - name: Retry
+              args:
+                retries: 2
+                series:
+                  - SERVER_ERROR
+                methods:
+                  - GET
+                  - HEAD
+                  - OPTIONS
+                exceptions:
+                  - java.io.IOException
+                  - org.springframework.cloud.gateway.support.TimeoutException
+                backoff:
+                  firstBackoff: 250ms
+                  maxBackoff: 500ms
+                  factor: 2
+                  basedOnPreviousValue: false
+          httpclient:
+            connect-timeout: 5000
+            response-timeout: 5s
           globalcors:
             corsConfigurations:
               '[/**]':
