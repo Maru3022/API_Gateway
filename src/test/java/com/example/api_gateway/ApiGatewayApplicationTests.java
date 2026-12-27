@@ -27,8 +27,10 @@ class ApiGatewayApplicationTests {
                 .exchange().expectStatus().isOk();
         webTestClient.get().uri("/actuator/gateway/routes")
                 .exchange().expectStatus().isUnauthorized();
+        // The public Gateway listener intentionally hides Actuator endpoints with 404.
+        // Prometheus is allowed only on the separate management listener.
         webTestClient.get().uri("/actuator/prometheus")
-                .exchange().expectStatus().isUnauthorized();
+                .exchange().expectStatus().isNotFound();
     }
 
 }
