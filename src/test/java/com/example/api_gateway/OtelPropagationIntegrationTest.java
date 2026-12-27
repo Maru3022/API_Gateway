@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -57,7 +58,7 @@ class OtelPropagationIntegrationTest {
     private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
     private static final String INBOUND_SPAN_ID = "00f067aa0ba902b7";
     private static final AtomicReference<String> downstreamTraceparent = new AtomicReference<>();
-    private static final AtomicReference<byte[]> exportedOtlpPayload = new AtomicReference<>();
+    private static final List<byte[]> exportedOtlpPayloads = new CopyOnWriteArrayList<>();
     private static final AtomicBoolean downstreamAvailable = new AtomicBoolean(true);
     private static final AtomicBoolean eurekaAvailable = new AtomicBoolean(false);
     private static final AtomicBoolean trainingRegistered = new AtomicBoolean(true);
@@ -83,7 +84,7 @@ class OtelPropagationIntegrationTest {
         exchange.close();
     });
     private static final HttpServer otlpReceiver = startServer(exchange -> {
-        exportedOtlpPayload.set(exchange.getRequestBody().readAllBytes());
+        exportedOtlpPayloads.add(exchange.getRequestBody().readAllBytes());
         exchange.sendResponseHeaders(200, -1);
         exchange.close();
     });
@@ -167,7 +168,7 @@ class OtelPropagationIntegrationTest {
     @Test
     void propagatesW3CTraceContextToDownstreamAndExportsSpan() throws Exception {
         downstreamTraceparent.set(null);
-        exportedOtlpPayload.set(null);
+        exportedOtlpPayloads.clear();
         String traceparent = "00-" + TRACE_ID + "-" + INBOUND_SPAN_ID + "-01";
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("http://127.0.0.1:" + gatewayPort + "/api/v1/auth/login"))
@@ -191,14 +192,16 @@ class OtelPropagationIntegrationTest {
         } else {
             long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
             byte[] traceIdBytes = HexFormat.of().parseHex(TRACE_ID);
-            while (exportedOtlpPayload.get() == null && System.nanoTime() < deadline) {
+            boolean traceExported = exportedOtlpPayloads.stream()
+                    .anyMatch(payload -> contains(payload, traceIdBytes));
+            while (!traceExported && System.nanoTime() < deadline) {
                 Thread.sleep(50);
+                traceExported = exportedOtlpPayloads.stream()
+                        .anyMatch(payload -> contains(payload, traceIdBytes));
             }
 
-            byte[] payload = exportedOtlpPayload.get();
-            assertNotNull(payload, "The gateway did not export its span to the OTLP receiver");
-            assertTrue(contains(payload, traceIdBytes),
-                    "The exported OTLP payload did not contain the request trace ID");
+            assertTrue(traceExported,
+                    "No OTLP export payload contained the request trace ID");
         }
     }
 
