@@ -144,7 +144,7 @@ class OtelPropagationIntegrationTest {
         }
         assertTrue(successfulGatewayRegistrations.get() > 0,
                 "Gateway did not register after Eureka recovered");
-        assertEquals("api-gateway", registeredApplication.get());
+        assertEquals("API-GATEWAY", registeredApplication.get());
     }
 
     private HttpResponse<String> sendTrainingRequest() throws Exception {
