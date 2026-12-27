@@ -45,7 +45,8 @@ class GatewayRateLimitIdentityTest {
     }
 
     @Test
-    void publicRequestsCannotForgeAnAuthenticatedBucket() {
-        assertEquals("anonymous:127.0.0.1", resolve("alice", "/api/v1/media/example"));
+    void authenticatedMediaDownloadsUseTheVerifiedUsersIndependentBucket() {
+        // A valid JWT on a media GET is authenticated; anonymous GETs are covered by JwtAuthenticationFilterTest.
+        assertEquals("user:alice", resolve("alice", "/api/v1/media/example"));
     }
 }
