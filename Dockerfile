@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1.7
 FROM eclipse-temurin:21-jre-alpine
+RUN apk upgrade --no-cache
 
 WORKDIR /app
 
