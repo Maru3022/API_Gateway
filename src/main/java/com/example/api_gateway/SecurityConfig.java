@@ -26,6 +26,9 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        // Prometheus scrapes metrics through the dedicated management listener.
+                        // The application listener remains protected by JwtAuthenticationFilter.
+                        .pathMatchers("/actuator/prometheus").permitAll()
                         .pathMatchers("/actuator/**").denyAll()
                         .anyExchange().permitAll()
                 )
