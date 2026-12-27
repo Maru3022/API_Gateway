@@ -7,6 +7,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import jakarta.annotation.PostConstruct;
 import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
@@ -29,6 +30,24 @@ public class JwtUtil {
 
     @Value("${jwt.expiration}")
     private long expiration;
+
+    @Value("${jwt.issuer:fitflow}")
+    private String issuer = "fitflow";
+
+    @Value("${jwt.audience:fitflow-api}")
+    private String audience = "fitflow-api";
+
+    private static final int MIN_SECRET_BYTES = 32;
+
+    @PostConstruct
+    void validateSecretStrength() {
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < MIN_SECRET_BYTES) {
+            throw new IllegalStateException("JWT secret must contain at least 32 bytes (256 bits)");
+        }
+        if (issuer == null || issuer.isBlank() || audience == null || audience.isBlank()) {
+            throw new IllegalStateException("JWT issuer and audience must be configured");
+        }
+    }
 
     public Mono<String> extractUsername(String token) {
         return Mono.fromCallable(() -> extractClaim(token, JWTClaimsSet::getSubject));
@@ -74,11 +93,16 @@ public class JwtUtil {
             try {
                 JWTClaimsSet claims = extractAllClaims(token);
                 Date tokenExpiration = claims.getExpirationTime();
+                Date notBefore = claims.getNotBeforeTime();
                 String subject = claims.getSubject();
+                Date now = new Date();
                 return subject != null && !subject.isBlank()
+                        && issuer.equals(claims.getIssuer())
+                        && claims.getAudience() != null && claims.getAudience().contains(audience)
+                        && notBefore != null && !notBefore.after(now)
                         && "access".equals(claims.getClaim("type"))
                         && tokenExpiration != null
-                        && tokenExpiration.after(new Date());
+                        && tokenExpiration.after(now);
             } catch (InvalidTokenException | IllegalArgumentException exception) {
                 return false;
             }
