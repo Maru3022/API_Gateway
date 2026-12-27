@@ -62,12 +62,16 @@ class JwtAuthenticationFilterTest {
         var jwt = new JwtUtil();
         ReflectionTestUtils.setField(jwt, "secret", secret);
 
+        long now = System.currentTimeMillis();
         var claims = new JWTClaimsSet.Builder()
+                .issuer("fitflow")
+                .audience(java.util.List.of("fitflow-api"))
                 .subject("7f7b1db4-9832-42bc-9ac5-54e0dca7fd11")
                 .claim("username", "athlete")
                 .claim("role", "ATHLETE")
                 .claim("type", "access")
-                .expirationTime(new java.util.Date(System.currentTimeMillis() + 60_000))
+                .notBeforeTime(new java.util.Date(now - 1_000))
+                .expirationTime(new java.util.Date(now + 60_000))
                 .build();
         var signed = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
         signed.sign(new MACSigner(secret.getBytes(java.nio.charset.StandardCharsets.UTF_8)));

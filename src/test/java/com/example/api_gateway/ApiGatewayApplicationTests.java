@@ -26,9 +26,9 @@ class ApiGatewayApplicationTests {
         webTestClient.get().uri("/actuator/health/liveness")
                 .exchange().expectStatus().isOk();
         webTestClient.get().uri("/actuator/gateway/routes")
-                .exchange().expectStatus().isUnauthorized();
+                .exchange().expectStatus().isNotFound();
         webTestClient.get().uri("/actuator/prometheus")
-                .exchange().expectStatus().isUnauthorized();
+                .exchange().expectStatus().isNotFound();
     }
 
 }
