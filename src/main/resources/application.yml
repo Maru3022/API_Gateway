@@ -3,7 +3,7 @@ server:
 
 spring:
   application:
-    name: API_Gateway
+    name: api-gateway
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -219,12 +219,16 @@ jwt:
 
 eureka:
   client:
-    register-with-eureka: false
+    register-with-eureka: true
     fetch-registry: true
+    healthcheck:
+      enabled: true
     service-url:
       defaultZone: ${EUREKA_SERVER_URL:http://eureka-server:8761/eureka/}
   instance:
     prefer-ip-address: true
+    health-check-url-path: /actuator/health
+    status-page-url-path: /actuator/info
 
 logging:
   pattern:
