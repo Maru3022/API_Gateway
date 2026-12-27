@@ -38,12 +38,16 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         exchange.getAttributes().remove(VERIFIED_USER_ATTRIBUTE);
         String path = exchange.getRequest().getURI().getPath();
+        if ((path.equals("/actuator") || path.startsWith("/actuator/"))
+                && !isPublicHealthProbe(exchange)) {
+            exchange.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
+            return exchange.getResponse().setComplete();
+        }
         if (HttpMethod.OPTIONS.equals(exchange.getRequest().getMethod())
                 || path.startsWith("/api/v1/auth/")
                 || (HttpMethod.GET.equals(exchange.getRequest().getMethod())
                     && path.matches("/api/v1/users/[0-9a-fA-F-]+/avatar"))
-                || "/actuator/health".equals(path)
-                || path.startsWith("/actuator/health/")) {
+                || isPublicHealthProbe(exchange)) {
             return chain.filter(withoutIdentityHeaders(exchange));
         }
 
@@ -94,6 +98,16 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                         return exchange.getResponse().setComplete();
                     }
                 });
+    }
+
+    private boolean isPublicHealthProbe(ServerWebExchange exchange) {
+        if (!HttpMethod.GET.equals(exchange.getRequest().getMethod())) {
+            return false;
+        }
+        String path = exchange.getRequest().getURI().getPath();
+        return "/actuator/health".equals(path)
+                || "/actuator/health/liveness".equals(path)
+                || "/actuator/health/readiness".equals(path);
     }
 
     private ServerWebExchange withoutIdentityHeaders(ServerWebExchange exchange) {
