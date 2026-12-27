@@ -11,6 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class GatewayRetryConfigurationTest {
 
+    // Ensures retry policy stays limited to idempotent requests during future config changes.
+
     private Properties applicationProperties() {
         YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
         yaml.setResources(new ClassPathResource("application.yml"));
