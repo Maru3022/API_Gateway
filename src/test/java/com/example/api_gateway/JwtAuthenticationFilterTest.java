@@ -108,6 +108,41 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void publicPrometheusScrapePassesWithoutJwtAndStripsClientIdentity() {
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/actuator/prometheus")
+                .header("X-User-Id", "attacker")
+                .header("X-User-Role", "ADMIN")
+                .header("X-Internal-Gateway-Secret", "forged"));
+        var forwarded = new AtomicReference<ServerWebExchange>();
+        GatewayFilterChain chain = request -> {
+            forwarded.set(request);
+            return reactor.core.publisher.Mono.empty();
+        };
+        var filter = new JwtAuthenticationFilter(mock(JwtUtil.class));
+        ReflectionTestUtils.setField(filter, "gatewaySecret", "test-gateway-secret");
+        ReflectionTestUtils.setField(filter, "userIdHeader", "X-User-Id");
+
+        filter.filter(exchange, chain).block();
+
+        assertNotNull(forwarded.get());
+        assertNull(forwarded.get().getRequest().getHeaders().getFirst("X-User-Id"));
+        assertNull(forwarded.get().getRequest().getHeaders().getFirst("X-User-Role"));
+        assertEquals("test-gateway-secret",
+                forwarded.get().getRequest().getHeaders().getFirst("X-Internal-Gateway-Secret"));
+    }
+
+    @Test
+    void nonGetPrometheusRequestRemainsBlocked() {
+        var exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/actuator/prometheus"));
+        var chain = mock(GatewayFilterChain.class);
+
+        new JwtAuthenticationFilter(mock(JwtUtil.class)).filter(exchange, chain).block();
+
+        assertEquals(HttpStatus.NOT_FOUND, exchange.getResponse().getStatusCode());
+        verifyNoInteractions(chain);
+    }
+
+    @Test
     void credentialedCorsHasValidOrigins() {
         var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/users"));
         var config = new SecurityConfig().corsConfigurationSource().getCorsConfiguration(exchange);
