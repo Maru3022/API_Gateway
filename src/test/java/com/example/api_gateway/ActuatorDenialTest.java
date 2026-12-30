@@ -25,11 +25,12 @@ class ActuatorDenialTest {
     }
 
     @Test
-    void onlyGetHealthProbeEndpointsArePublic() {
+    void onlyGetHealthAndPrometheusProbeEndpointsArePublic() {
         for (String path : new String[]{
                 "/actuator/health",
                 "/actuator/health/liveness",
-                "/actuator/health/readiness"
+                "/actuator/health/readiness",
+                "/actuator/prometheus"
         }) {
             var exchange = MockServerWebExchange.from(MockServerHttpRequest.get(path));
             var forwarded = new AtomicReference<ServerWebExchange>();
@@ -53,7 +54,6 @@ class ActuatorDenialTest {
                 {HttpMethod.GET, "/actuator/env"},
                 {HttpMethod.GET, "/actuator/health/db"},
                 {HttpMethod.GET, "/actuator/health/custom"},
-                {HttpMethod.GET, "/actuator/prometheus"},
                 {HttpMethod.GET, "/actuator/heapdump"},
                 {HttpMethod.POST, "/actuator/health"},
                 {HttpMethod.POST, "/actuator/health/readiness"},

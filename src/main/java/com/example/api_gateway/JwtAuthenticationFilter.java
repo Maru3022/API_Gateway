@@ -107,7 +107,8 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         String path = exchange.getRequest().getURI().getPath();
         return "/actuator/health".equals(path)
                 || "/actuator/health/liveness".equals(path)
-                || "/actuator/health/readiness".equals(path);
+                || "/actuator/health/readiness".equals(path)
+                || "/actuator/prometheus".equals(path);
     }
 
     private ServerWebExchange withoutIdentityHeaders(ServerWebExchange exchange) {
